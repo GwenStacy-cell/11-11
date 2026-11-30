@@ -33,6 +33,7 @@ export interface FriendRequest {
 export interface UserProfile {
   name: string; // Nickname
   pin: string;
+  email?: string; // Verified Gmail address when logged in with Google
   avatar: string;
   banner: string; // gradient or image URL
   noteStatus: string;
@@ -44,6 +45,7 @@ export interface UserProfile {
 
 export interface FoundUser {
   pin: string;
+  email?: string;
   name: string;
   avatar: string;
   banner?: string;
@@ -94,6 +96,7 @@ export interface BroadcastMessage {
   timestamp: number;
   profile?: {
     name: string;
+    email?: string;
     avatar: string;
     banner?: string;
     noteStatus?: string;

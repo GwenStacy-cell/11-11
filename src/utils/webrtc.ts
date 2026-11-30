@@ -5,7 +5,7 @@ import { saveKnownProfile } from './knownUsers';
 
 type MessageHandler = (msg: BroadcastMessage) => void;
 type CallHandler = (senderPin: string, stream: MediaStream, call: MediaConnection) => void;
-type CallEndHandler = () => void;
+type CallEndHandler = (callerPin: string) => void;
 type ConnectHandler = (pin: string) => void;
 
 class WalkieP2P {
@@ -16,10 +16,9 @@ class WalkieP2P {
   private dataConns: Map<string, DataConnection> = new Map();
   // Outbound pending queues when connection isn't open yet
   private pendingQueues: Map<string, BroadcastMessage[]> = new Map();
-  // Active media call (only one at a time for walkie-talkie)
-  private activeCall: MediaConnection | null = null;
-  // Active local stream while transmitting
-  private localStream: MediaStream | null = null;
+  // Full-duplex calls: outbound PTT stream vs inbound stream(s) from friends
+  private outboundCall: MediaConnection | null = null;
+  private inboundCalls: Map<string, MediaConnection> = new Map();
 
   private messageListeners: Set<MessageHandler> = new Set();
   private callListeners: Set<CallHandler> = new Set();
@@ -73,31 +72,38 @@ class WalkieP2P {
         this._bindDataConn(conn);
       });
 
-      // ── Incoming media call (PTT from friend) ──────────────────────────────
+      // ── Incoming media call (PTT from friend — supports full duplex!) ──────
       this.peer.on('call', (call) => {
         const callerPin = call.peer.replace('tenten-walkie-', '');
 
-        // Answer immediately with no local stream so we just receive
+        // Close stale inbound call from the same friend if re-dialing, never touch outboundCall
+        const prevInbound = this.inboundCalls.get(callerPin);
+        if (prevInbound && prevInbound !== call) {
+          try { prevInbound.close(); } catch {}
+        }
+        this.inboundCalls.set(callerPin, call);
+
+        // Answer immediately with no local stream so inbound & outbound channels stay decoupled
         call.answer();
 
         call.on('stream', (remoteStream) => {
-          this.activeCall = call;
+          this.inboundCalls.set(callerPin, call);
           this.callListeners.forEach((fn) => fn(callerPin, remoteStream, call));
         });
 
         call.on('close', () => {
-          if (this.activeCall === call) {
-            this.activeCall = null;
+          if (this.inboundCalls.get(callerPin) === call) {
+            this.inboundCalls.delete(callerPin);
+            this.callEndListeners.forEach((fn) => fn(callerPin));
           }
-          this.callEndListeners.forEach((fn) => fn());
         });
 
         call.on('error', (err) => {
           console.warn('[11:11] Incoming call error:', err);
-          if (this.activeCall === call) {
-            this.activeCall = null;
+          if (this.inboundCalls.get(callerPin) === call) {
+            this.inboundCalls.delete(callerPin);
+            this.callEndListeners.forEach((fn) => fn(callerPin));
           }
-          this.callEndListeners.forEach((fn) => fn());
         });
       });
 
@@ -227,7 +233,7 @@ class WalkieP2P {
     this._ensureDataConn(targetPin);
   }
 
-  // ── PTT: Start live audio call ─────────────────────────────────────────────
+  // ── PTT: Start live outbound audio call (preserves active inbound calls!) ─
 
   callFriend(targetPin: string, stream: MediaStream): MediaConnection | null {
     if (!this.peer || !this.isConnected) {
@@ -235,36 +241,34 @@ class WalkieP2P {
       return null;
     }
 
-    // End any existing call first
-    this.endCurrentCall();
+    // End any previous outbound call only — keep friend's incoming stream alive!
+    this.endOutboundCall();
 
-    this.localStream = stream;
     const peerId = `tenten-walkie-${targetPin}`;
 
     try {
       const call = this.peer.call(peerId, stream, {
         sdpTransform: (sdp: string) => {
-          // Increase bitrate for voice
           return sdp.replace('useinbandfec=1', 'useinbandfec=1; maxaveragebitrate=48000');
         },
       } as any);
 
-      this.activeCall = call;
+      this.outboundCall = call;
 
       call.on('stream', (_remoteStream) => {
-        // Caller shouldn't play their own echo — ignore inbound stream on caller side
+        // Inbound stream arrives on separate friend->me call
       });
 
       call.on('close', () => {
-        if (this.activeCall === call) {
-          this.activeCall = null;
+        if (this.outboundCall === call) {
+          this.outboundCall = null;
         }
       });
 
       call.on('error', (err) => {
         console.warn('[11:11] Outbound call error:', err);
-        if (this.activeCall === call) {
-          this.activeCall = null;
+        if (this.outboundCall === call) {
+          this.outboundCall = null;
         }
       });
 
@@ -275,14 +279,26 @@ class WalkieP2P {
     }
   }
 
-  // ── End current call ───────────────────────────────────────────────────────
+  // ── End outbound call ──────────────────────────────────────────────────────
 
-  endCurrentCall() {
-    if (this.activeCall) {
-      try { this.activeCall.close(); } catch {}
-      this.activeCall = null;
+  endOutboundCall() {
+    if (this.outboundCall) {
+      try { this.outboundCall.close(); } catch {}
+      this.outboundCall = null;
     }
-    this.localStream = null;
+  }
+
+  // Compatibility wrapper for full cleanup (e.g. removing friend)
+  endCurrentCall() {
+    this.endOutboundCall();
+  }
+
+  reconnectIfNeeded() {
+    if (this.peer && !this.peer.destroyed && this.peer.disconnected) {
+      try {
+        this.peer.reconnect();
+      } catch {}
+    }
   }
 
   // ── Pre-warm a data connection ─────────────────────────────────────────────
@@ -414,7 +430,7 @@ class WalkieP2P {
 
   get connected() { return this.isConnected; }
 
-  getActiveCall() { return this.activeCall; }
+  getActiveCall() { return this.outboundCall; }
 }
 
 export const walkieP2P = new WalkieP2P();

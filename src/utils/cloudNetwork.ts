@@ -1,5 +1,6 @@
 import type { BroadcastMessage, FoundUser, UserProfile } from '../types';
 import { saveKnownProfile } from './knownUsers';
+import { hashEmailKey } from './googleAuth';
 
 const BROKERS = [
   'wss://broker.emqx.io:8084/mqtt',
@@ -510,6 +511,7 @@ class CloudNetworkClient {
     this.myLatestProfile = profile;
     const payload = JSON.stringify({
       pin,
+      email: profile.email || undefined,
       name: profile.name || `User #${pin}`,
       age: profile.age,
       avatar: profile.avatar || '',
@@ -517,10 +519,146 @@ class CloudNetworkClient {
       noteStatus: profile.noteStatus || '',
       bio: profile.bio || '',
       accentColor: profile.accentColor || '#818cf8',
+      themeId: profile.themeId || 'slate',
       updatedAt: Date.now(),
     });
     saveKnownProfile({ pin, ...profile, name: profile.name || `User #${pin}` });
     this._rawPublish(`${TOPIC_PREFIX}/profile/${pin}`, payload, true, 1);
+  }
+
+  reconnectIfNeeded() {
+    if (this.destroyed || !this.myPin) return;
+    if (!this.connected && !this.connecting) {
+      this._connect();
+    } else if (this.connected && this.ws?.readyState === WebSocket.OPEN) {
+      // Send lightweight ping & re-assert presence on phone wake
+      try {
+        this.ws.send(new Uint8Array([0xc0, 0x00]));
+        this._rawPublish(
+          `${TOPIC_PREFIX}/presence/${this.myPin}`,
+          JSON.stringify({ online: true, ts: Date.now() }),
+          true,
+          1
+        );
+      } catch {
+        this._connect();
+      }
+    }
+  }
+
+  async publishGmailAccount(
+    email: string,
+    pin: string,
+    profile: Partial<UserProfile>,
+    friendPins: string[] = []
+  ) {
+    if (!email || !pin) return;
+    const key = await hashEmailKey(email);
+    const payload = JSON.stringify({
+      pin,
+      email: email.trim().toLowerCase(),
+      name: profile.name || `User #${pin}`,
+      age: profile.age,
+      avatar: profile.avatar || '',
+      banner: profile.banner || '',
+      noteStatus: profile.noteStatus || '',
+      bio: profile.bio || '',
+      accentColor: profile.accentColor || '#818cf8',
+      themeId: profile.themeId || 'slate',
+      friendPins,
+      updatedAt: Date.now(),
+    });
+    this._rawPublish(`${TOPIC_PREFIX}/accounts/${key}`, payload, true, 1);
+    this.publishProfile(pin, { ...profile, email: email.trim().toLowerCase() });
+  }
+
+  async lookupAccountByEmail(
+    email: string,
+    timeoutMs = 2200
+  ): Promise<(Partial<UserProfile> & { pin: string; friendPins?: string[]; online?: boolean }) | null> {
+    const normalized = email.trim().toLowerCase();
+    if (!normalized || !normalized.includes('@')) return null;
+
+    const key = await hashEmailKey(normalized);
+    const accTopic = `${TOPIC_PREFIX}/accounts/${key}`;
+
+    return new Promise((resolve) => {
+      const startLookup = () => {
+        if (!this.connected) {
+          resolve(null);
+          return;
+        }
+
+        let done = false;
+        const finish = (res: (Partial<UserProfile> & { pin: string; friendPins?: string[]; online?: boolean }) | null) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          this.topicListeners.delete(onTopic);
+          this._unsubscribe([accTopic]);
+          resolve(res);
+        };
+
+        const timer = setTimeout(() => finish(null), timeoutMs);
+
+        const onTopic: TopicCallback = (topic, payload) => {
+          if (topic === accTopic) {
+            if (!payload) {
+              finish(null);
+              return;
+            }
+            try {
+              const data = JSON.parse(payload);
+              if (data && data.pin) {
+                finish({
+                  pin: String(data.pin),
+                  email: data.email || normalized,
+                  name: data.name,
+                  age: data.age,
+                  avatar: data.avatar,
+                  banner: data.banner,
+                  noteStatus: data.noteStatus,
+                  bio: data.bio,
+                  accentColor: data.accentColor,
+                  themeId: data.themeId,
+                  friendPins: Array.isArray(data.friendPins) ? data.friendPins : [],
+                  online: this.onlineMap.get(String(data.pin)),
+                });
+              }
+            } catch {}
+          }
+        };
+
+        this.topicListeners.add(onTopic);
+        this._unsubscribe([accTopic]);
+        setTimeout(() => {
+          if (!done) this._subscribe([accTopic]);
+        }, 30);
+      };
+
+      if (this.connected) {
+        startLookup();
+      } else {
+        let waited = false;
+        const onStat: StatusCallback = (ok) => {
+          if (ok && !waited) {
+            waited = true;
+            clearTimeout(waitTimer);
+            this.statusListeners.delete(onStat);
+            startLookup();
+          }
+        };
+        this.statusListeners.add(onStat);
+        if (!this.connecting) this._connect();
+        const waitTimer = setTimeout(() => {
+          if (!waited) {
+            waited = true;
+            this.statusListeners.delete(onStat);
+            resolve(null);
+          }
+        }, 1800);
+      }
+    });
   }
 
   watchFriends(pins: string[]) {

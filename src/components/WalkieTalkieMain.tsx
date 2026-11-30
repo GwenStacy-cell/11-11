@@ -22,6 +22,8 @@ import {
   Trash2,
   RotateCw,
   Clock,
+  Mail,
+  Headphones,
 } from 'lucide-react';
 import { Friend, UserProfile, AppTheme, FriendRequest } from '../types';
 import { LiveWaveform } from './LiveWaveform';
@@ -63,6 +65,8 @@ interface WalkieTalkieMainProps {
   onDeleteFriend?: (id: string) => void;
   onRefreshFriend?: (pin: string) => void;
   isCloudOnline?: boolean;
+  isStandbyActive?: boolean;
+  onToggleStandby?: () => void;
 }
 
 const getBannerStyle = (bannerStr: string) => {
@@ -111,6 +115,8 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
   onDeleteFriend,
   onRefreshFriend,
   isCloudOnline = false,
+  isStandbyActive = false,
+  onToggleStandby,
 }) => {
   const formatTimer = (sec: number) => {
     const mins = Math.floor(sec / 60);
@@ -130,7 +136,7 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
       </div>
 
       {/* Active Incoming Speaker Notification Banner */}
-      {isReceiving && incomingSender && (
+      {isReceiving && incomingSender && !isHolding && (
         <div className="absolute top-3 inset-x-4 z-50 p-3 bg-zinc-900/95 border border-indigo-500/50 rounded-2xl shadow-2xl flex items-center justify-between backdrop-blur-xl animate-in slide-in-from-top-2 duration-200">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping shrink-0" />
@@ -140,7 +146,7 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
                 <span>{incomingSender} is speaking live...</span>
               </div>
               <div className="text-[10px] text-indigo-300 font-semibold">
-                Hold PTT button to reply back
+                Hold PTT button to talk at the same time
               </div>
             </div>
           </div>
@@ -204,12 +210,26 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
           isHolding ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2'
         }`}
       >
-        <div className="px-5 py-2 rounded-full bg-rose-500/20 border border-rose-500/50 text-rose-300 font-mono text-xs font-bold flex items-center gap-2 shadow-2xl backdrop-blur-xl">
-          <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
-          <span>TRANSMITTING TO {targetLabel} ({formatTimer(transmissionDuration)})</span>
+        <div
+          className={`px-5 py-2 rounded-full font-mono text-xs font-bold flex items-center gap-2 shadow-2xl backdrop-blur-xl border ${
+            isReceiving
+              ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
+              : 'bg-rose-500/20 border-rose-500/50 text-rose-300'
+          }`}
+        >
+          <span
+            className={`w-2.5 h-2.5 rounded-full animate-ping ${
+              isReceiving ? 'bg-emerald-400' : 'bg-rose-500'
+            }`}
+          />
+          <span>
+            {isReceiving && incomingSender
+              ? `BOTH TALKING LIVE WITH ${incomingSender.toUpperCase()} (${formatTimer(transmissionDuration)})`
+              : `TRANSMITTING TO ${targetLabel} (${formatTimer(transmissionDuration)})`}
+          </span>
         </div>
         <span className="text-[10px] text-zinc-400 mt-1 font-medium tracking-wide">
-          {isLockedOnAir ? 'Hands-free active · Tap button to release' : 'Release button to send transmission'}
+          {isLockedOnAir ? 'Hands-free active · Tap button to release' : 'Release button when done speaking'}
         </span>
       </div>
 
@@ -339,6 +359,13 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
                       #{myPin}
                     </span>
                   </div>
+
+                  {userProfile.email && (
+                    <div className="text-[10px] text-emerald-400/90 font-medium flex items-center gap-1 mt-0.5 truncate">
+                      <Mail className="w-3 h-3 shrink-0" />
+                      <span className="truncate">{userProfile.email}</span>
+                    </div>
+                  )}
 
                   <div className="text-xs text-indigo-300 font-medium flex items-center gap-1.5 mt-0.5">
                     <Sparkles className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
@@ -609,7 +636,12 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
             }`}
           >
             <div className="text-[10px] font-mono font-bold tracking-wider mb-0.5">
-              {isTransmitting ? (
+              {isTransmitting && isReceiving ? (
+                <span className="text-emerald-400 animate-pulse flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                  DUAL LIVE · BOTH SPEAKING ({formatTimer(transmissionDuration)})
+                </span>
+              ) : isTransmitting ? (
                 <span className="text-rose-400 animate-pulse flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
                   TRANSMITTING LIVE ({formatTimer(transmissionDuration)})
@@ -617,7 +649,7 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
               ) : isReceiving ? (
                 <span className="text-indigo-300 animate-pulse flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-indigo-500 animate-ping" />
-                  INCOMING LIVE AUDIO...
+                  INCOMING · HOLD BUTTON TO TALK TOGETHER
                 </span>
               ) : isLockedOnAir ? (
                 <span className="text-rose-400 font-bold flex items-center gap-1">
@@ -666,7 +698,7 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
                 />
               )}
 
-              {/* THE PTT BUTTON */}
+              {/* THE PTT BUTTON (Pointer-captured so thumb wiggle never drops live speech) */}
               <button
                 type="button"
                 onContextMenu={(e) => e.preventDefault()}
@@ -680,16 +712,26 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
                     onToggleLockOnAir();
                     return;
                   }
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {}
                   onPttStart();
                 }}
-                onPointerUp={() => {
+                onPointerUp={(e) => {
+                  try {
+                    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                      e.currentTarget.releasePointerCapture(e.pointerId);
+                    }
+                  } catch {}
                   if (!isLockedOnAir) onPttStop();
                 }}
-                onPointerCancel={() => {
+                onPointerCancel={(e) => {
+                  try {
+                    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                      e.currentTarget.releasePointerCapture(e.pointerId);
+                    }
+                  } catch {}
                   if (!isLockedOnAir) onPttStop();
-                }}
-                onPointerLeave={() => {
-                  if (isTransmitting && !isLockedOnAir) onPttStop();
                 }}
                 className={`relative z-10 w-36 h-36 sm:w-40 sm:h-40 rounded-full flex flex-col items-center justify-center transition-all duration-150 select-none touch-none shadow-2xl focus:outline-none cursor-pointer ${
                   isTransmitting || isLockedOnAir
@@ -718,23 +760,27 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
 
                 <div className="text-center px-1">
                   <div className="text-xs font-black tracking-wider uppercase">
-                    {isTransmitting
+                    {isTransmitting && isReceiving
+                      ? 'DUAL LIVE'
+                      : isTransmitting
                       ? 'TALKING'
                       : isLockedOnAir
                       ? 'ON AIR'
                       : isReceiving
-                      ? 'INCOMING'
+                      ? 'HOLD TALK'
                       : activeFriend
                       ? 'HOLD TALK'
                       : 'ADD FRIEND'}
                   </div>
                   <div className="text-[9px] text-zinc-400 font-medium leading-none mt-0.5 truncate max-w-[100px]">
-                    {isTransmitting
+                    {isTransmitting && isReceiving
+                      ? 'Speaking Together'
+                      : isTransmitting
                       ? 'Live Voice'
                       : isLockedOnAir
                       ? 'Tap to Stop'
                       : isReceiving
-                      ? 'Hold to Reply'
+                      ? 'Talk Simultaneously'
                       : activeFriend
                       ? `to ${activeFriend.name}`
                       : 'Enter PIN'}
@@ -743,8 +789,8 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
               </button>
             </div>
 
-            {/* Lock Hands-Free Button */}
-            <div className="mt-4 flex items-center justify-center z-20">
+            {/* Lock Hands-Free & Lock-Screen Standby Controls */}
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2 z-20">
               <button
                 onClick={(e) => {
                   e.stopPropagation();
@@ -766,6 +812,26 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
                 {isLockedOnAir ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
                 <span>{isLockedOnAir ? 'End Hands-Free (Tap)' : 'Lock Hands-Free'}</span>
               </button>
+
+              {onToggleStandby && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleStandby();
+                    audioEngine.playPokeSound();
+                  }}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 shadow-md cursor-pointer border ${
+                    isStandbyActive
+                      ? 'bg-emerald-600/20 text-emerald-300 border-emerald-500/50'
+                      : 'bg-zinc-900/90 text-zinc-400 hover:text-white border-zinc-800'
+                  }`}
+                  title="Keep audio active when phone locks or runs in background"
+                >
+                  <Headphones className="w-3.5 h-3.5" />
+                  <span>{isStandbyActive ? 'Standby ON' : 'Standby'}</span>
+                </button>
+              )}
             </div>
           </div>
         </div>

@@ -26,9 +26,10 @@ interface FriendManagerModalProps {
   isOpen: boolean;
   onClose: () => void;
   myPin: string;
+  myEmail?: string;
   friends: Friend[];
   onAddFriendByPin: (pin: string, previewUser?: FoundUser) => void;
-  onSearchUser?: (pin: string) => Promise<FoundUser | null>;
+  onSearchUser?: (query: string) => Promise<FoundUser | null>;
   onDeleteFriend?: (id: string) => void;
   onSelectFriend: (friend: Friend) => void;
   activeFriendId?: string;
@@ -45,6 +46,7 @@ export const FriendManagerModal: React.FC<FriendManagerModalProps> = ({
   isOpen,
   onClose,
   myPin,
+  myEmail,
   friends,
   onAddFriendByPin,
   onSearchUser,
@@ -79,9 +81,50 @@ export const FriendManagerModal: React.FC<FriendManagerModalProps> = ({
 
   const handleSearchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const pin = searchPin.replace(/[^0-9]/g, '').trim();
+    const raw = searchPin.trim();
+    const isEmail = raw.includes('@');
+
+    if (isEmail) {
+      const cleanEmail = raw.toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        setErrorMsg('Please enter a valid Gmail / email address or a 4-digit PIN.');
+        setFoundUser(null);
+        setSuccessMsg('');
+        return;
+      }
+      if (myEmail && cleanEmail === myEmail.toLowerCase()) {
+        setErrorMsg('You cannot add your own Gmail address!');
+        setFoundUser(null);
+        setSuccessMsg('');
+        return;
+      }
+
+      setIsSearching(true);
+      setErrorMsg('');
+      setSuccessMsg('');
+      setFoundUser(null);
+
+      if (onSearchUser) {
+        try {
+          const result = await onSearchUser(cleanEmail);
+          setIsSearching(false);
+          if (result) {
+            setFoundUser(result);
+            audioEngine.playPokeSound();
+          } else {
+            setErrorMsg(`No 11:11 account found linked to ${cleanEmail}. Ask your friend to link Gmail or search their 4-digit PIN.`);
+          }
+        } catch {
+          setIsSearching(false);
+          setErrorMsg(`Could not search for ${cleanEmail}. Check your internet connection and try again.`);
+        }
+      }
+      return;
+    }
+
+    const pin = raw.replace(/[^0-9]/g, '').trim();
     if (!pin || pin.length !== 4) {
-      setErrorMsg('Please enter a 4-digit PIN code (e.g. 7419).');
+      setErrorMsg('Please enter a 4-digit PIN code (e.g. 7419) or a Gmail address.');
       setFoundUser(null);
       setSuccessMsg('');
       return;
@@ -106,7 +149,7 @@ export const FriendManagerModal: React.FC<FriendManagerModalProps> = ({
       return;
     }
 
-    // Real search (Instagram / Facebook logic: verify if user actually exists online)
+    // Real search (Cloud Directory + PeerJS + BroadcastChannel)
     setIsSearching(true);
     setErrorMsg('');
     setSuccessMsg('');
@@ -250,25 +293,22 @@ export const FriendManagerModal: React.FC<FriendManagerModalProps> = ({
           </div>
 
           <p className="text-[11px] text-zinc-400 mb-3 leading-relaxed">
-            Search for an active user with their 4-digit PIN to view their profile and send an invite.
+            Search by 4-digit PIN or Gmail address to view their profile and send an invite.
           </p>
 
           <div className="flex gap-2">
             <div className="relative flex-1">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 font-mono font-bold text-xs">
-                #
-              </span>
+              <Hash className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                maxLength={4}
                 value={searchPin}
                 onChange={(e) => {
-                  setSearchPin(e.target.value.replace(/\D/g, ''));
+                  setSearchPin(e.target.value);
                   setErrorMsg('');
                   setFoundUser(null);
                 }}
-                placeholder="e.g. 7419"
-                className="w-full pl-7 pr-3 py-2.5 bg-zinc-900 border border-zinc-700/80 rounded-xl text-xs font-mono font-bold text-white focus:outline-none focus:border-indigo-500 placeholder-zinc-500"
+                placeholder="PIN (7419) or friend@gmail.com"
+                className="w-full pl-8 pr-3 py-2.5 bg-zinc-900 border border-zinc-700/80 rounded-xl text-xs font-medium text-white focus:outline-none focus:border-indigo-500 placeholder-zinc-500"
               />
             </div>
 
