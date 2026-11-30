@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { Sparkles, Camera, Image as ImageIcon, User, Check, ArrowRight } from 'lucide-react';
 import { UserProfile } from '../types';
 import { audioEngine } from '../utils/audioEffects';
+import { compressImageFile } from '../utils/imageUtils';
 
 interface OnboardingModalProps {
   isOpen: boolean;
@@ -32,17 +33,23 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setAvatar(reader.result);
-        audioEngine.playPokeSound();
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImageFile(file, 256, 256, 0.8);
+      setAvatar(compressed);
+      audioEngine.playPokeSound();
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setAvatar(reader.result);
+          audioEngine.playPokeSound();
+        }
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {

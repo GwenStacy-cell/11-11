@@ -21,6 +21,7 @@ import {
   Ban,
   Trash2,
   RotateCw,
+  Clock,
 } from 'lucide-react';
 import { Friend, UserProfile, AppTheme, FriendRequest } from '../types';
 import { LiveWaveform } from './LiveWaveform';
@@ -61,6 +62,7 @@ interface WalkieTalkieMainProps {
   onDeclineRequest?: (pin: string) => void;
   onDeleteFriend?: (id: string) => void;
   onRefreshFriend?: (pin: string) => void;
+  isCloudOnline?: boolean;
 }
 
 const getBannerStyle = (bannerStr: string) => {
@@ -108,6 +110,7 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
   onDeclineRequest,
   onDeleteFriend,
   onRefreshFriend,
+  isCloudOnline = false,
 }) => {
   const formatTimer = (sec: number) => {
     const mins = Math.floor(sec / 60);
@@ -133,7 +136,8 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
             <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping shrink-0" />
             <div className="min-w-0">
               <div className="text-xs font-bold text-white truncate flex items-center gap-1.5">
-                <span>🎙️ {incomingSender} is speaking live...</span>
+                <Mic className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                <span>{incomingSender} is speaking live...</span>
               </div>
               <div className="text-[10px] text-indigo-300 font-semibold">
                 Hold PTT button to reply back
@@ -224,10 +228,15 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
 
               {/* PIN Code Button (Opens QR & Share Modal) */}
               <button
-                onClick={() => onOpenQrCode?.()}
+                onClick={() => onOpenQrCode?.(undefined, 'my-code')}
                 className="px-2.5 py-1 bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-800 text-indigo-400 hover:text-indigo-300 rounded-xl text-xs font-mono font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
-                title="View your PIN & Share link"
+                title={isCloudOnline ? 'Live Network Connected · View PIN & Share link' : 'Connecting to network...'}
               >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    isCloudOnline ? 'bg-emerald-400 shadow-[0_0_6px_#34d399]' : 'bg-amber-400 animate-pulse'
+                  }`}
+                />
                 <QrCode className="w-3.5 h-3.5 text-indigo-400" />
                 <span>#{myPin}</span>
               </button>
@@ -410,14 +419,14 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
                         />
                         {f.isPending ? (
                           <span
-                            className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-500 text-zinc-950 flex items-center justify-center text-[9px] font-black ring-1 ring-zinc-950"
+                            className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-500 text-zinc-950 flex items-center justify-center ring-1 ring-zinc-950"
                             title="Pending connection request"
                           >
-                            ⏳
+                            <Clock className="w-2.5 h-2.5 stroke-[2.5]" />
                           </span>
                         ) : blockedPins.includes(f.pin) ? (
-                          <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-white flex items-center justify-center text-[9px] font-bold ring-1 ring-zinc-950">
-                            🚫
+                          <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-white flex items-center justify-center ring-1 ring-zinc-950">
+                            <Ban className="w-2.5 h-2.5 stroke-[2.5]" />
                           </span>
                         ) : null}
                         <span
@@ -660,6 +669,7 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
               {/* THE PTT BUTTON */}
               <button
                 type="button"
+                onContextMenu={(e) => e.preventDefault()}
                 onPointerDown={(e) => {
                   e.preventDefault();
                   if (!activeFriend) {
@@ -675,10 +685,13 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
                 onPointerUp={() => {
                   if (!isLockedOnAir) onPttStop();
                 }}
+                onPointerCancel={() => {
+                  if (!isLockedOnAir) onPttStop();
+                }}
                 onPointerLeave={() => {
                   if (isTransmitting && !isLockedOnAir) onPttStop();
                 }}
-                className={`relative z-10 w-36 h-36 sm:w-40 sm:h-40 rounded-full flex flex-col items-center justify-center transition-all duration-150 select-none shadow-2xl focus:outline-none cursor-pointer ${
+                className={`relative z-10 w-36 h-36 sm:w-40 sm:h-40 rounded-full flex flex-col items-center justify-center transition-all duration-150 select-none touch-none shadow-2xl focus:outline-none cursor-pointer ${
                   isTransmitting || isLockedOnAir
                     ? 'text-white scale-95 ring-4 ring-rose-500/50 bg-gradient-to-b from-rose-600 to-rose-800'
                     : isReceiving
@@ -751,7 +764,7 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
                 }}
               >
                 {isLockedOnAir ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
-                <span>{isLockedOnAir ? '🔴 End Hands-Free (Release)' : 'Lock Hands-Free'}</span>
+                <span>{isLockedOnAir ? 'End Hands-Free (Tap)' : 'Lock Hands-Free'}</span>
               </button>
             </div>
           </div>

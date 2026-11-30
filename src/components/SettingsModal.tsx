@@ -19,6 +19,7 @@ import {
 import { UserProfile, AppTheme, ThemeId, Friend } from '../types';
 import { THEMES } from '../data/themes';
 import { audioEngine } from '../utils/audioEffects';
+import { compressImageFile } from '../utils/imageUtils';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -67,36 +68,54 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        onSaveProfile({
-          ...userProfile,
-          avatar: reader.result,
-        });
-        audioEngine.playPokeSound();
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImageFile(file, 256, 256, 0.8);
+      onSaveProfile({
+        ...userProfile,
+        avatar: compressed,
+      });
+      audioEngine.playPokeSound();
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          onSaveProfile({
+            ...userProfile,
+            avatar: reader.result,
+          });
+          audioEngine.playPokeSound();
+        }
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
-  const handleBannerUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        onSaveProfile({
-          ...userProfile,
-          banner: `url("${reader.result}") center/cover no-repeat`,
-        });
-        audioEngine.playPokeSound();
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImageFile(file, 720, 320, 0.78);
+      onSaveProfile({
+        ...userProfile,
+        banner: `url("${compressed}") center/cover no-repeat`,
+      });
+      audioEngine.playPokeSound();
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          onSaveProfile({
+            ...userProfile,
+            banner: `url("${reader.result}") center/cover no-repeat`,
+          });
+          audioEngine.playPokeSound();
+        }
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const handleManualBlock = (e: React.FormEvent) => {

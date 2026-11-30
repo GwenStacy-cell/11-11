@@ -1,8 +1,9 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { X, Check, Sparkles, Palette, Upload, Image as ImageIcon, Camera } from 'lucide-react';
 import { UserProfile, ThemeId } from '../types';
 import { THEMES } from '../data/themes';
 import { audioEngine } from '../utils/audioEffects';
+import { compressImageFile } from '../utils/imageUtils';
 
 interface ProfileEditModalProps {
   isOpen: boolean;
@@ -53,12 +54,26 @@ export const ProfileEditModal: React.FC<ProfileEditModalProps> = ({
   const [banner, setBanner] = useState(userProfile.banner);
   const [noteStatus, setNoteStatus] = useState(userProfile.noteStatus);
   const [bio, setBio] = useState(userProfile.bio || '');
-  const [accentColor, setAccentColor] = useState(userProfile.accentColor || '#f59e0b');
-  const [selectedThemeId, setSelectedThemeId] = useState<ThemeId>(userProfile.themeId || 'amber');
+  const [accentColor, setAccentColor] = useState(userProfile.accentColor || '#818cf8');
+  const [selectedThemeId, setSelectedThemeId] = useState<ThemeId>(userProfile.themeId || 'slate');
   const [customAvatarUrl, setCustomAvatarUrl] = useState('');
 
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const bannerInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setName(userProfile.name);
+      setAge(userProfile.age);
+      setAvatar(userProfile.avatar);
+      setBanner(userProfile.banner);
+      setNoteStatus(userProfile.noteStatus);
+      setBio(userProfile.bio || '');
+      setAccentColor(userProfile.accentColor || '#818cf8');
+      setSelectedThemeId(userProfile.themeId || 'slate');
+      setCustomAvatarUrl('');
+    }
+  }, [isOpen, userProfile]);
 
   if (!isOpen) return null;
 
@@ -70,31 +85,44 @@ export const ProfileEditModal: React.FC<ProfileEditModalProps> = ({
     audioEngine.playPokeSound();
   };
 
-  const handleAvatarFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setAvatar(reader.result);
-        setCustomAvatarUrl('');
-        audioEngine.playPokeSound();
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImageFile(file, 256, 256, 0.8);
+      setAvatar(compressed);
+      setCustomAvatarUrl('');
+      audioEngine.playPokeSound();
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setAvatar(reader.result);
+          setCustomAvatarUrl('');
+          audioEngine.playPokeSound();
+        }
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
-  const handleBannerFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleBannerFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setBanner(`url("${reader.result}") center/cover no-repeat`);
-        audioEngine.playPokeSound();
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImageFile(file, 720, 320, 0.78);
+      setBanner(`url("${compressed}") center/cover no-repeat`);
+      audioEngine.playPokeSound();
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setBanner(`url("${reader.result}") center/cover no-repeat`);
+          audioEngine.playPokeSound();
+        }
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const handleSave = (e: React.FormEvent) => {
@@ -114,7 +142,7 @@ export const ProfileEditModal: React.FC<ProfileEditModalProps> = ({
     onClose();
   };
 
-  const activeThemeObj = THEMES[selectedThemeId] || THEMES.amber;
+  const activeThemeObj = THEMES[selectedThemeId] || THEMES.slate;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-150">

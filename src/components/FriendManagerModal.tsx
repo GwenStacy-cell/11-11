@@ -27,7 +27,7 @@ interface FriendManagerModalProps {
   onClose: () => void;
   myPin: string;
   friends: Friend[];
-  onAddFriendByPin: (pin: string) => void;
+  onAddFriendByPin: (pin: string, previewUser?: FoundUser) => void;
   onSearchUser?: (pin: string) => Promise<FoundUser | null>;
   onDeleteFriend?: (id: string) => void;
   onSelectFriend: (friend: Friend) => void;
@@ -120,22 +120,13 @@ export const FriendManagerModal: React.FC<FriendManagerModalProps> = ({
           setFoundUser(result);
           audioEngine.playPokeSound();
         } else {
-          // Instead of a dead-end error, provide user card so user can send invite/request without blockage
-          setFoundUser({
-            pin,
-            name: `User #${pin}`,
-            avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
-            bio: 'Not currently active on radar (phone may be locked). You can still send a friend request!',
-          });
+          setErrorMsg(
+            `No registered user found with PIN #${pin}. Ask your friend to open 11:11 and complete setup first.`
+          );
         }
       } catch {
         setIsSearching(false);
-        setFoundUser({
-          pin,
-          name: `User #${pin}`,
-          avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
-          bio: 'Connection query timed out. Send a request to connect whenever they open 11:11.',
-        });
+        setErrorMsg(`Could not complete search for PIN #${pin}. Check your internet connection and try again.`);
       }
     } else {
       setIsSearching(false);
@@ -148,7 +139,7 @@ export const FriendManagerModal: React.FC<FriendManagerModalProps> = ({
 
   const handleSendFoundUserRequest = () => {
     if (!foundUser) return;
-    onAddFriendByPin(foundUser.pin);
+    onAddFriendByPin(foundUser.pin, foundUser);
     audioEngine.playPokeSound();
     setSuccessMsg(`Friend request sent to ${foundUser.name} (#${foundUser.pin})!`);
     setFoundUser(null);
@@ -316,56 +307,88 @@ export const FriendManagerModal: React.FC<FriendManagerModalProps> = ({
 
           {/* Real User Found Card (Instagram / Facebook Style) */}
           {foundUser && (
-            <div className="mt-4 p-4 rounded-2xl bg-zinc-900 border border-indigo-500/50 shadow-xl animate-in fade-in duration-200">
-              <div className="flex items-start gap-3">
-                <img
-                  src={foundUser.avatar}
-                  alt={foundUser.name}
-                  referrerPolicy="no-referrer"
-                  className="w-14 h-14 rounded-full object-cover border-2 border-indigo-500 shadow-md shrink-0"
-                />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-sm font-bold text-white truncate">{foundUser.name}</span>
-                    {foundUser.age && (
-                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                        {foundUser.age} yrs
+            <div className="mt-4 rounded-2xl bg-zinc-900 border border-indigo-500/50 shadow-xl overflow-hidden animate-in fade-in duration-200">
+              {foundUser.banner && (
+                <div
+                  className="h-14 w-full relative"
+                  style={{
+                    background:
+                      foundUser.banner.startsWith('url(') ||
+                      foundUser.banner.startsWith('linear-gradient') ||
+                      foundUser.banner.startsWith('radial-gradient')
+                        ? foundUser.banner
+                        : `url("${foundUser.banner}") center/cover no-repeat`,
+                  }}
+                >
+                  <div className="absolute inset-0 bg-gradient-to-t from-zinc-900 via-zinc-900/20 to-transparent" />
+                </div>
+              )}
+
+              <div className={`p-4 ${foundUser.banner ? '-mt-7 relative' : ''}`}>
+                <div className="flex items-start gap-3">
+                  <div className="relative shrink-0">
+                    <img
+                      src={foundUser.avatar}
+                      alt={foundUser.name}
+                      referrerPolicy="no-referrer"
+                      className="w-14 h-14 rounded-full object-cover border-2 border-indigo-500 shadow-md bg-zinc-950"
+                    />
+                    <span
+                      className={`absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full border-2 border-zinc-900 ${
+                        foundUser.online ? 'bg-emerald-500' : 'bg-zinc-500'
+                      }`}
+                      title={foundUser.online ? 'Online now' : 'Offline'}
+                    />
+                  </div>
+                  <div className={`flex-1 min-w-0 ${foundUser.banner ? 'pt-3' : ''}`}>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-sm font-bold text-white truncate">{foundUser.name}</span>
+                      {foundUser.age && (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                          {foundUser.age} yrs
+                        </span>
+                      )}
+                      <span className="text-[10px] font-mono text-zinc-400 bg-zinc-800 px-1.5 py-0.5 rounded">
+                        #{foundUser.pin}
                       </span>
-                    )}
-                    <span className="text-[10px] font-mono text-zinc-400 bg-zinc-800 px-1.5 py-0.5 rounded">
-                      #{foundUser.pin}
-                    </span>
-                  </div>
-                  <div className="text-xs text-indigo-300 font-medium mt-0.5 truncate">
-                    {foundUser.noteStatus || 'Available on 11:11'}
-                  </div>
-                  {foundUser.bio && (
-                    <div className="text-[11px] text-zinc-400 mt-1 line-clamp-2 leading-relaxed">
-                      {foundUser.bio}
                     </div>
+                    <div className="text-[11px] font-medium mt-0.5 flex items-center gap-2 truncate">
+                      <span className={foundUser.online ? 'text-emerald-400' : 'text-zinc-400'}>
+                        {foundUser.online ? 'Online now' : 'Offline'}
+                      </span>
+                      <span className="text-zinc-600">-</span>
+                      <span className="text-indigo-300 truncate">
+                        {foundUser.noteStatus || 'Available on 11:11'}
+                      </span>
+                    </div>
+                    {foundUser.bio && (
+                      <div className="text-[11px] text-zinc-400 mt-1 line-clamp-2 leading-relaxed">
+                        {foundUser.bio}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mt-3.5 pt-3 border-t border-zinc-800 flex items-center justify-between">
+                  {friends.some((f) => f.pin === foundUser.pin && !f.isPending) ? (
+                    <span className="text-xs font-semibold text-emerald-400 flex items-center gap-1.5">
+                      <UserCheck className="w-4 h-4" /> Already connected in your circle
+                    </span>
+                  ) : friends.some((f) => f.pin === foundUser.pin && f.isPending) ? (
+                    <span className="text-xs font-semibold text-amber-400 flex items-center gap-1.5">
+                      <Clock className="w-4 h-4" /> Friend request pending
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleSendFoundUserRequest}
+                      className="w-full py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 shadow transition-all active:scale-95 cursor-pointer"
+                    >
+                      <UserPlus className="w-4 h-4" />
+                      <span>Send Friend Request</span>
+                    </button>
                   )}
                 </div>
-              </div>
-
-              <div className="mt-3.5 pt-3 border-t border-zinc-800 flex items-center justify-between">
-                {friends.some((f) => f.pin === foundUser.pin && !f.isPending) ? (
-                  <span className="text-xs font-semibold text-emerald-400 flex items-center gap-1.5">
-                    <UserCheck className="w-4 h-4" /> Already connected in your circle
-                  </span>
-                ) : friends.some((f) => f.pin === foundUser.pin && f.isPending) ? (
-                  <span className="text-xs font-semibold text-amber-400 flex items-center gap-1.5">
-                    <Clock className="w-4 h-4" /> Friend request pending
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleSendFoundUserRequest}
-                    className="w-full py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 shadow transition-all active:scale-95 cursor-pointer"
-                  >
-                    <UserPlus className="w-4 h-4" />
-                    <span>Send Friend Request</span>
-                  </button>
-                )}
               </div>
             </div>
           )}

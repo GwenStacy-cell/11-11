@@ -113,12 +113,12 @@ export const TransmissionHistoryModal: React.FC<TransmissionHistoryModalProps> =
 
                       <div className="mt-1 text-xs text-zinc-300">
                         {log.type === 'poke' ? (
-                          <span className="text-amber-400 italic font-medium">
-                            👉 Sent a nudge poke!
+                          <span className="text-indigo-300 italic font-medium">
+                            Sent a nudge poke
                           </span>
                         ) : log.type === 'soundboard' ? (
                           <span className="text-rose-400">
-                            🔊 Sound effect: "{log.transcript}"
+                            Sound effect: "{log.transcript}"
                           </span>
                         ) : (
                           <span>
@@ -133,14 +133,13 @@ export const TransmissionHistoryModal: React.FC<TransmissionHistoryModalProps> =
                     <button
                       onClick={() => {
                         if (log.audioBlobUrl) {
-                          const audio = new Audio(log.audioBlobUrl);
-                          audio.play().catch(() => audioEngine.playRogerBeep());
+                          audioEngine.playRecordedVoice(log.audioBlobUrl, 'crisp');
                         } else {
                           audioEngine.playRogerBeep();
                         }
                       }}
-                      className="px-2.5 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white rounded-lg text-[10px] font-medium flex items-center gap-1 transition-colors"
-                      title="Replay Tone"
+                      className="px-2.5 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white rounded-lg text-[10px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
+                      title="Replay Voice"
                     >
                       <Play className="w-3 h-3 text-emerald-400" />
                       <span>Replay</span>

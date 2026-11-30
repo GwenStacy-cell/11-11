@@ -8,6 +8,8 @@ import { Friend, TransmissionLog, BroadcastMessage, UserProfile, FriendRequest, 
 import { audioEngine } from './utils/audioEffects';
 import { walkieBroadcast } from './utils/broadcast';
 import { walkieP2P } from './utils/webrtc';
+import { cloudNetwork } from './utils/cloudNetwork';
+import { saveKnownProfile } from './utils/knownUsers';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { WalkieTalkieMain } from './components/WalkieTalkieMain';
 import { FriendManagerModal } from './components/FriendManagerModal';
@@ -21,11 +23,14 @@ import { InstallAppModal } from './components/InstallAppModal';
 import { QRCodeModal } from './components/QRCodeModal';
 import { THEMES, ThemeId } from './data/themes';
 
+const DEFAULT_AVATAR = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80';
+const DEFAULT_BANNER = 'linear-gradient(135deg, #1e1b4b 0%, #0f172a 50%, #1e293b 100%)';
+
 export default function App() {
-  // Generate or retrieve persistent PIN
-  const [myPin] = useState(() => {
+  // Generate or retrieve persistent 4-digit PIN
+  const [myPin, setMyPin] = useState(() => {
     const saved = localStorage.getItem('tenten_user_pin');
-    if (saved) return saved;
+    if (saved && /^\d{4}$/.test(saved)) return saved;
     const generated = Math.floor(1000 + Math.random() * 9000).toString();
     localStorage.setItem('tenten_user_pin', generated);
     return generated;
@@ -41,7 +46,11 @@ export default function App() {
     const saved = localStorage.getItem('tenten_user_profile');
     if (saved) {
       try {
-        return JSON.parse(saved);
+        const parsed = JSON.parse(saved);
+        return {
+          ...parsed,
+          noteStatus: parsed.noteStatus?.replace(/âœ¨/g, '').trim() || '11:11 make a wish',
+        };
       } catch {
         // fallback
       }
@@ -49,9 +58,9 @@ export default function App() {
     return {
       name: 'You',
       pin: myPin,
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-      banner: 'linear-gradient(135deg, #1e1b4b 0%, #0f172a 50%, #1e293b 100%)',
-      noteStatus: '11:11 make a wish ✨',
+      avatar: DEFAULT_AVATAR,
+      banner: DEFAULT_BANNER,
+      noteStatus: '11:11 make a wish',
       bio: 'Live on walkie channel 11:11',
       age: 20,
       accentColor: '#818cf8',
@@ -68,58 +77,8 @@ export default function App() {
 
   const activeTheme = THEMES[activeThemeId] || THEMES.slate;
 
-  const handleCompleteOnboarding = (profileData: Partial<UserProfile>) => {
-    const completeProfile: UserProfile = {
-      ...userProfile,
-      ...profileData,
-      pin: myPin,
-    };
-    setUserProfile(completeProfile);
-    localStorage.setItem('tenten_user_profile', JSON.stringify(completeProfile));
-    localStorage.setItem('tenten_onboarded', 'true');
-    setIsOnboarded(true);
-    audioEngine.playRogerBeep();
-  };
-
-  const handleSaveProfile = (newProfile: UserProfile) => {
-    setUserProfile(newProfile);
-    if (newProfile.themeId && THEMES[newProfile.themeId as ThemeId]) {
-      setActiveThemeId(newProfile.themeId as ThemeId);
-      localStorage.setItem('tenten_active_theme', newProfile.themeId);
-    }
-
-    // Broadcast real-time profile update (avatar & banner) to all walkie friends
-    const updateMsg: BroadcastMessage = {
-      type: 'profile-update',
-      senderPin: myPin,
-      senderName: newProfile.name,
-      profile: {
-        name: newProfile.name,
-        avatar: newProfile.avatar,
-        banner: newProfile.banner,
-        noteStatus: newProfile.noteStatus,
-        bio: newProfile.bio,
-        age: newProfile.age,
-        accentColor: newProfile.accentColor,
-      },
-      timestamp: Date.now(),
-    };
-    walkieBroadcast.send(updateMsg);
-    friends.forEach((f) => walkieP2P.sendToFriend(f.pin, updateMsg));
-  };
-
-  const handleSelectTheme = (themeId: ThemeId) => {
-    setActiveThemeId(themeId);
-    localStorage.setItem('tenten_active_theme', themeId);
-    const th = THEMES[themeId];
-    if (th) {
-      setUserProfile((prev) => ({
-        ...prev,
-        themeId,
-        accentColor: th.primary,
-      }));
-    }
-  };
+  // Cloud network connection indicator
+  const [isCloudOnline, setIsCloudOnline] = useState(false);
 
   // Incoming Audio Gain
   const [volume, setVolume] = useState<number>(() => audioEngine.getIncomingVolume());
@@ -148,9 +107,14 @@ export default function App() {
   const [activeFriend, setActiveFriend] = useState<Friend | null>(() => friends[0] || null);
 
   useEffect(() => {
-    if (activeFriend && !friends.some((f) => f.id === activeFriend.id)) {
-      setActiveFriend(friends[0] || null);
-    } else if (!activeFriend && friends.length > 0) {
+    if (activeFriend) {
+      const latest = friends.find((f) => f.id === activeFriend.id);
+      if (!latest) {
+        setActiveFriend(friends[0] || null);
+      } else if (latest !== activeFriend) {
+        setActiveFriend(latest);
+      }
+    } else if (friends.length > 0) {
       setActiveFriend(friends[0]);
     }
   }, [friends, activeFriend]);
@@ -160,11 +124,9 @@ export default function App() {
   const [isReceiving, setIsReceiving] = useState(false);
   const [incomingSender, setIncomingSender] = useState<string | null>(null);
   const [incomingSenderPin, setIncomingSenderPin] = useState<string | null>(null);
-  const [incomingText, setIncomingText] = useState<string | null>(null);
   const [isDnd, setIsDnd] = useState(false);
   const [transmissionDuration, setTransmissionDuration] = useState(0);
   const [screenShake, setScreenShake] = useState(false);
-  const [hasMicPermission, setHasMicPermission] = useState(false);
 
   // Blocked Friends PINs
   const [blockedPins, setBlockedPins] = useState<string[]>(() => {
@@ -180,7 +142,6 @@ export default function App() {
     return [];
   });
 
-  // Save blocked pins to localStorage
   useEffect(() => {
     localStorage.setItem('tenten_blocked_pins', JSON.stringify(blockedPins));
   }, [blockedPins]);
@@ -203,7 +164,7 @@ export default function App() {
   const handleMuteFriend = useCallback((pin: string, minutes: number = 5) => {
     const until = Date.now() + minutes * 60 * 1000;
     setMutedUntil((prev) => ({ ...prev, [pin]: until }));
-    audioEngine.stopLiveStream();
+    audioEngine.stopLiveStream(false);
     setIsReceiving(false);
     setIncomingSender(null);
     setIncomingSenderPin(null);
@@ -214,7 +175,7 @@ export default function App() {
     if (incomingSenderPin) {
       handleMuteFriend(incomingSenderPin, 5);
     } else {
-      audioEngine.stopLiveStream();
+      audioEngine.stopLiveStream(false);
       setIsReceiving(false);
       setIncomingSender(null);
       setIncomingSenderPin(null);
@@ -237,55 +198,342 @@ export default function App() {
     localStorage.setItem('tenten_friend_requests', JSON.stringify(incomingRequests));
   }, [incomingRequests]);
 
-  // Send friend request by 4-digit PIN (Supports adding and re-adding/refreshing)
-  const handleSendFriendRequest = useCallback(
-    (targetPin: string) => {
-      if (targetPin === myPin) return;
+  // Dynamic state refs for async listeners & PTT race guards
+  const blockedPinsRef = useRef(blockedPins);
+  blockedPinsRef.current = blockedPins;
 
+  const mutedUntilRef = useRef(mutedUntil);
+  mutedUntilRef.current = mutedUntil;
+
+  const friendsRef = useRef(friends);
+  friendsRef.current = friends;
+
+  const activeFriendRef = useRef(activeFriend);
+  activeFriendRef.current = activeFriend;
+
+  const isDndRef = useRef(isDnd);
+  isDndRef.current = isDnd;
+
+  const userProfileRef = useRef(userProfile);
+  userProfileRef.current = userProfile;
+
+  const isPttPressedRef = useRef(false);
+  const isLockedRef = useRef(false);
+  isLockedRef.current = isLockedOnAir;
+
+  const currentTxIdRef = useRef<string>('');
+  const webrtcActiveFromPinRef = useRef<string | null>(null);
+  const liveAudioHeardForTxRef = useRef<Set<string>>(new Set());
+  const rxWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+
+  // ── Onboarding & Profile Handlers ────────────────────────────────────────
+
+  const handleCompleteOnboarding = (profileData: Partial<UserProfile>) => {
+    const completeProfile: UserProfile = {
+      ...userProfile,
+      ...profileData,
+      pin: myPin,
+    };
+    setUserProfile(completeProfile);
+    localStorage.setItem('tenten_user_profile', JSON.stringify(completeProfile));
+    localStorage.setItem('tenten_onboarded', 'true');
+    setIsOnboarded(true);
+
+    cloudNetwork.init(myPin, completeProfile);
+    cloudNetwork.publishProfile(myPin, completeProfile);
+    walkieP2P.init(myPin);
+    audioEngine.playRogerBeep();
+  };
+
+  const handleSaveProfile = (newProfile: UserProfile) => {
+    setUserProfile(newProfile);
+    if (newProfile.themeId && THEMES[newProfile.themeId as ThemeId]) {
+      setActiveThemeId(newProfile.themeId as ThemeId);
+      localStorage.setItem('tenten_active_theme', newProfile.themeId);
+    }
+
+    cloudNetwork.publishProfile(myPin, newProfile);
+
+    const updateMsg: BroadcastMessage = {
+      type: 'profile-update',
+      senderPin: myPin,
+      senderName: newProfile.name,
+      profile: {
+        name: newProfile.name,
+        avatar: newProfile.avatar,
+        banner: newProfile.banner,
+        noteStatus: newProfile.noteStatus,
+        bio: newProfile.bio,
+        age: newProfile.age,
+        accentColor: newProfile.accentColor,
+      },
+      timestamp: Date.now(),
+    };
+    walkieBroadcast.send(updateMsg);
+    friends.forEach((f) => {
+      walkieP2P.sendToFriend(f.pin, updateMsg);
+      cloudNetwork.sendMessage(f.pin, updateMsg);
+    });
+  };
+
+  const handleSelectTheme = (themeId: ThemeId) => {
+    setActiveThemeId(themeId);
+    localStorage.setItem('tenten_active_theme', themeId);
+    const th = THEMES[themeId];
+    if (th) {
+      setUserProfile((prev) => ({
+        ...prev,
+        themeId,
+        accentColor: th.primary,
+      }));
+    }
+  };
+
+  // ── Cloud Network + P2P Lifecycle ────────────────────────────────────────
+
+  useEffect(() => {
+    const unsubStatus = cloudNetwork.onStatusChange((ok) => {
+      setIsCloudOnline(ok);
+    });
+
+    cloudNetwork.init(myPin, isOnboarded ? userProfileRef.current : undefined);
+
+    if (isOnboarded) {
+      walkieP2P.init(myPin);
+    }
+
+    return () => {
+      unsubStatus();
+    };
+  }, [myPin, isOnboarded]);
+
+  // Verify unused 4-digit PIN during fresh onboarding so two real users don't collide
+  useEffect(() => {
+    if (isOnboarded || localStorage.getItem('tenten_pin_verified')) return;
+
+    let cancelled = false;
+    const verifyPin = async () => {
+      for (let attempt = 0; attempt < 5 && !cancelled; attempt++) {
+        const candidate = attempt === 0 ? myPin : Math.floor(1000 + Math.random() * 9000).toString();
+        const taken = await cloudNetwork.isPinTaken(candidate);
+        if (cancelled) return;
+        if (!taken) {
+          if (candidate !== myPin) {
+            localStorage.setItem('tenten_user_pin', candidate);
+            setMyPin(candidate);
+          }
+          localStorage.setItem('tenten_pin_verified', '1');
+          return;
+        }
+      }
+    };
+
+    const t = setTimeout(verifyPin, 600);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [isOnboarded, myPin]);
+
+  // Watch friends' real-time presence & profile updates in cloud directory
+  useEffect(() => {
+    const pins = friends.map((f) => f.pin);
+    cloudNetwork.watchFriends(pins);
+  }, [friends]);
+
+  // Pre-warm WebRTC connections when friends exist
+  useEffect(() => {
+    if (!isOnboarded || friends.length === 0) return;
+    const t = setTimeout(() => {
+      friends.forEach((f) => {
+        if (!f.isPending) walkieP2P.connect(f.pin);
+      });
+    }, 1800);
+    return () => clearTimeout(t);
+  }, [isOnboarded, friends.length]);
+
+  // Subscribe to live presence + profile updates from Cloud Network
+  useEffect(() => {
+    const unsubPresence = cloudNetwork.onPresence((pin, online, lastSeen) => {
+      setFriends((prev) => {
+        const hasMatch = prev.some((f) => f.pin === pin);
+        if (!hasMatch) return prev;
+        return prev.map((f) => {
+          if (f.pin !== pin) return f;
+          const nextStatus = online ? 'online' : 'offline';
+          const nextActive = online
+            ? 'Online now'
+            : lastSeen
+            ? `Last seen ${new Date(lastSeen).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+            : 'Offline';
+          if (f.onlineStatus === nextStatus && f.lastActive === nextActive) return f;
+          return { ...f, onlineStatus: nextStatus, lastActive: nextActive };
+        });
+      });
+    });
+
+    const unsubProfile = cloudNetwork.onProfileUpdate((found) => {
+      setFriends((prev) => {
+        const hasMatch = prev.some((f) => f.pin === found.pin);
+        if (!hasMatch) return prev;
+        return prev.map((f) => {
+          if (f.pin !== found.pin) return f;
+          const keepNickname = f.realName && f.name !== f.realName && !f.name.startsWith('PIN #') && !f.name.startsWith('User #');
+          return {
+            ...f,
+            name: keepNickname ? f.name : found.name,
+            realName: found.name,
+            avatar: found.avatar || f.avatar,
+            banner: found.banner || f.banner,
+            noteStatus: found.noteStatus ?? f.noteStatus,
+            bio: found.bio ?? f.bio,
+            age: found.age ?? f.age,
+            accentColor: found.accentColor || f.accentColor,
+            statusText: found.noteStatus || f.statusText,
+          };
+        });
+      });
+    });
+
+    return () => {
+      unsubPresence();
+      unsubProfile();
+    };
+  }, []);
+
+  // Save profile and friends to localStorage
+  useEffect(() => {
+    localStorage.setItem('tenten_user_profile', JSON.stringify(userProfile));
+  }, [userProfile]);
+
+  useEffect(() => {
+    localStorage.setItem('tenten_friends', JSON.stringify(friends));
+  }, [friends]);
+
+  // ── Real Friend Search (Cloud Directory + PeerJS + BroadcastChannel) ────
+
+  const handleSearchUser = useCallback(
+    async (pin: string): Promise<FoundUser | null> => {
+      const cleanPin = pin.replace(/\D/g, '').trim();
+      if (!cleanPin || cleanPin.length !== 4 || cleanPin === myPin) return null;
+
+      const queryMsg: BroadcastMessage = {
+        type: 'profile-query',
+        senderPin: myPin,
+        senderName: userProfileRef.current.name,
+        targetPin: cleanPin,
+        timestamp: Date.now(),
+      };
+      walkieBroadcast.send(queryMsg);
+
+      // Query Cloud retained profile directory and live WebRTC/BroadcastChannel in parallel
+      const cloudPromise = cloudNetwork.lookupProfile(cleanPin, 2200);
+      const p2pPromise = walkieP2P.checkUserExists(cleanPin, 2200).then((res) => {
+        if (res.exists && res.profile) {
+          return {
+            pin: cleanPin,
+            name: res.profile.name || `User #${cleanPin}`,
+            avatar: res.profile.avatar || DEFAULT_AVATAR,
+            banner: res.profile.banner,
+            noteStatus: res.profile.noteStatus,
+            bio: res.profile.bio,
+            age: res.profile.age,
+            accentColor: res.profile.accentColor,
+            online: true,
+          } as FoundUser;
+        }
+        return null;
+      });
+
+      // Return whichever resolves non-null first, or wait for both
+      const firstWinner = await Promise.race([
+        p2pPromise.then((u) => (u ? { winner: u } : new Promise<{ winner: FoundUser | null }>((r) => setTimeout(() => r({ winner: null }), 2300)))),
+        cloudPromise.then((u) => (u ? { winner: u } : new Promise<{ winner: FoundUser | null }>((r) => setTimeout(() => r({ winner: null }), 2300)))),
+      ]);
+
+      if (firstWinner.winner) {
+        saveKnownProfile(firstWinner.winner);
+        return firstWinner.winner;
+      }
+
+      const [cloudRes, p2pRes] = await Promise.all([cloudPromise, p2pPromise]);
+      const finalUser = p2pRes || cloudRes;
+      if (finalUser) {
+        saveKnownProfile(finalUser);
+        return finalUser;
+      }
+      return null;
+    },
+    [myPin]
+  );
+
+  // ── Friend Request Lifecycle ─────────────────────────────────────────────
+
+  const handleSendFriendRequest = useCallback(
+    (targetPin: string, previewUser?: FoundUser) => {
+      const cleanPin = targetPin.replace(/\D/g, '').trim();
+      if (!cleanPin || cleanPin === myPin) return;
+
+      const prof = userProfileRef.current;
       const reqMsg: BroadcastMessage = {
         type: 'friend-request',
         senderPin: myPin,
-        senderName: userProfile.name,
-        targetPin,
+        senderName: prof.name,
+        targetPin: cleanPin,
         profile: {
-          name: userProfile.name,
-          avatar: userProfile.avatar,
-          banner: userProfile.banner,
-          noteStatus: userProfile.noteStatus,
-          bio: userProfile.bio,
-          age: userProfile.age,
-          accentColor: userProfile.accentColor,
+          name: prof.name,
+          avatar: prof.avatar,
+          banner: prof.banner,
+          noteStatus: prof.noteStatus,
+          bio: prof.bio,
+          age: prof.age,
+          accentColor: prof.accentColor,
         },
         timestamp: Date.now(),
       };
 
       walkieBroadcast.send(reqMsg);
-      walkieP2P.sendToFriend(targetPin, reqMsg);
+      walkieP2P.sendToFriend(cleanPin, reqMsg);
+      cloudNetwork.sendFriendRequest(cleanPin, reqMsg);
 
-      // Add to circle with pending status (or refresh existing)
+      const displayName = previewUser?.name || `User #${cleanPin}`;
+
       setFriends((prev) => {
-        const existing = prev.find((f) => f.pin === targetPin);
+        const existing = prev.find((f) => f.pin === cleanPin);
         if (existing) {
           const refreshed: Friend = {
             ...existing,
-            statusText: 'Connection request refreshed · Connecting...',
-            lastActive: 'Just now',
+            name: previewUser?.name && existing.name.startsWith('User #') ? previewUser.name : existing.name,
+            realName: previewUser?.name || existing.realName,
+            avatar: previewUser?.avatar || existing.avatar,
+            banner: previewUser?.banner || existing.banner,
+            statusText: existing.isPending ? 'Request sent - waiting for accept...' : existing.statusText,
+            lastActive: 'Requested',
           };
-          const updated = prev.map((f) => (f.pin === targetPin ? refreshed : f));
+          const updated = prev.map((f) => (f.pin === cleanPin ? refreshed : f));
           localStorage.setItem('tenten_friends', JSON.stringify(updated));
           return updated;
         }
 
         const pendingFriend: Friend = {
-          id: 'f-' + targetPin,
-          name: `PIN #${targetPin}`,
-          realName: `PIN #${targetPin}`,
-          pin: targetPin,
-          avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
-          statusText: 'Connection request sent · Waiting for accept...',
-          onlineStatus: 'offline',
+          id: 'f-' + cleanPin,
+          name: displayName,
+          realName: displayName,
+          pin: cleanPin,
+          avatar: previewUser?.avatar || DEFAULT_AVATAR,
+          banner: previewUser?.banner,
+          noteStatus: previewUser?.noteStatus,
+          bio: previewUser?.bio,
+          age: previewUser?.age,
+          statusText: 'Friend request sent - waiting for accept...',
+          onlineStatus: previewUser?.online ? 'online' : 'offline',
           lastActive: 'Requested',
-          accentColor: '#f59e0b',
+          accentColor: previewUser?.accentColor || '#818cf8',
           isPending: true,
         };
         const updated = [pendingFriend, ...prev];
@@ -293,97 +541,63 @@ export default function App() {
         return updated;
       });
     },
-    [myPin, userProfile]
+    [myPin]
   );
 
-  // Refresh / Reconnect with friend
   const handleRefreshFriend = useCallback(
     (pin: string) => {
-      const friendObj = friends.find((f) => f.pin === pin);
-      const reqMsg: BroadcastMessage = {
-        type: 'friend-request',
-        senderPin: myPin,
-        senderName: userProfile.name,
-        targetPin: pin,
-        profile: {
-          name: userProfile.name,
-          avatar: userProfile.avatar,
-          banner: userProfile.banner,
-          noteStatus: userProfile.noteStatus,
-          bio: userProfile.bio,
-          age: userProfile.age,
-          accentColor: userProfile.accentColor,
-        },
-        timestamp: Date.now(),
-      };
-      walkieBroadcast.send(reqMsg);
-      walkieP2P.sendToFriend(pin, reqMsg);
+      const friendObj = friendsRef.current.find((f) => f.pin === pin);
+      const prof = userProfileRef.current;
 
-      const statusMsg: BroadcastMessage = {
-        type: 'status-update',
-        senderPin: myPin,
-        senderName: userProfile.name,
-        targetPin: pin,
-        text: userProfile.noteStatus || 'Available on 11:11',
-        timestamp: Date.now(),
-      };
-      walkieBroadcast.send(statusMsg);
-      walkieP2P.sendToFriend(pin, statusMsg);
-
-      setFriends((prev) =>
-        prev.map((f) =>
-          f.pin === pin
-            ? { ...f, onlineStatus: 'online', lastActive: 'Just now', statusText: f.noteStatus || 'Connection refreshed' }
-            : f
-        )
-      );
-
-      if (friendObj) {
-        setActiveFriend({
-          ...friendObj,
-          onlineStatus: 'online',
-          lastActive: 'Just now',
+      if (friendObj?.isPending) {
+        const reqMsg: BroadcastMessage = {
+          type: 'friend-request',
+          senderPin: myPin,
+          senderName: prof.name,
+          targetPin: pin,
+          profile: {
+            name: prof.name,
+            avatar: prof.avatar,
+            banner: prof.banner,
+            noteStatus: prof.noteStatus,
+            bio: prof.bio,
+            age: prof.age,
+            accentColor: prof.accentColor,
+          },
+          timestamp: Date.now(),
+        };
+        walkieBroadcast.send(reqMsg);
+        walkieP2P.sendToFriend(pin, reqMsg);
+        cloudNetwork.sendFriendRequest(pin, reqMsg);
+      } else {
+        walkieP2P.connect(pin);
+        cloudNetwork.lookupProfile(pin, 1500).then((found) => {
+          if (found) {
+            setFriends((prev) =>
+              prev.map((f) =>
+                f.pin === pin
+                  ? {
+                      ...f,
+                      avatar: found.avatar || f.avatar,
+                      banner: found.banner || f.banner,
+                      noteStatus: found.noteStatus ?? f.noteStatus,
+                      bio: found.bio ?? f.bio,
+                      age: found.age ?? f.age,
+                      onlineStatus: found.online ? 'online' : f.onlineStatus,
+                      lastActive: found.online ? 'Online now' : f.lastActive,
+                    }
+                  : f
+              )
+            );
+          }
         });
       }
+
       audioEngine.playRogerBeep();
     },
-    [friends, myPin, userProfile]
+    [myPin]
   );
 
-  // Real Search by 4-digit PIN (Instagram / Facebook logic: queries live network)
-  const handleSearchUser = useCallback(
-    async (pin: string): Promise<FoundUser | null> => {
-      const cleanPin = pin.replace(/[^0-9]/g, '').trim();
-      if (!cleanPin || cleanPin === myPin) return null;
-
-      const queryMsg: BroadcastMessage = {
-        type: 'profile-query',
-        senderPin: myPin,
-        senderName: userProfile.name,
-        targetPin: cleanPin,
-        timestamp: Date.now(),
-      };
-      walkieBroadcast.send(queryMsg);
-
-      const result = await walkieP2P.checkUserExists(cleanPin);
-      if (result.exists && result.profile) {
-        return {
-          pin: cleanPin,
-          name: result.profile.name || `User #${cleanPin}`,
-          avatar: result.profile.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
-          banner: result.profile.banner,
-          noteStatus: result.profile.noteStatus,
-          bio: result.profile.bio,
-          age: result.profile.age,
-          accentColor: result.profile.accentColor,
-        };
-      }
-      return null;
-    },
-    [myPin, userProfile.name]
-  );
-
-  // Accept incoming friend request
   const handleAcceptFriendRequest = useCallback(
     (req: FriendRequest) => {
       const confirmedFriend: Friend = {
@@ -391,14 +605,14 @@ export default function App() {
         name: req.name,
         realName: req.name,
         pin: req.pin,
-        avatar: req.avatar,
+        avatar: req.avatar || DEFAULT_AVATAR,
         banner: req.banner,
         noteStatus: req.noteStatus,
         bio: req.bio,
         age: req.age,
-        statusText: req.noteStatus || `Connected on 11:11 via PIN #${req.pin}`,
-        onlineStatus: 'online',
-        lastActive: 'Just now',
+        statusText: req.noteStatus || `Connected on 11:11 (#${req.pin})`,
+        onlineStatus: cloudNetwork.isFriendOnline(req.pin) ? 'online' : 'online',
+        lastActive: 'Online now',
         accentColor: req.accentColor || '#818cf8',
         isPending: false,
       };
@@ -412,50 +626,54 @@ export default function App() {
 
       setActiveFriend(confirmedFriend);
       setIncomingRequests((prev) => prev.filter((r) => r.pin !== req.pin));
+      cloudNetwork.clearIncomingRequest(req.pin);
 
-      // Send accept reply with my real profile
+      const prof = userProfileRef.current;
       const acceptMsg: BroadcastMessage = {
         type: 'friend-accept',
         senderPin: myPin,
-        senderName: userProfile.name,
+        senderName: prof.name,
         targetPin: req.pin,
         profile: {
-          name: userProfile.name,
-          avatar: userProfile.avatar,
-          banner: userProfile.banner,
-          noteStatus: userProfile.noteStatus,
-          bio: userProfile.bio,
-          age: userProfile.age,
-          accentColor: userProfile.accentColor,
+          name: prof.name,
+          avatar: prof.avatar,
+          banner: prof.banner,
+          noteStatus: prof.noteStatus,
+          bio: prof.bio,
+          age: prof.age,
+          accentColor: prof.accentColor,
         },
         timestamp: Date.now(),
       };
       walkieBroadcast.send(acceptMsg);
       walkieP2P.sendToFriend(req.pin, acceptMsg);
+      cloudNetwork.sendFriendReply(req.pin, acceptMsg);
+      walkieP2P.connect(req.pin);
 
       audioEngine.playPokeSound();
     },
-    [myPin, userProfile]
+    [myPin]
   );
 
-  // Decline incoming friend request
   const handleDeclineFriendRequest = useCallback(
     (pin: string) => {
       setIncomingRequests((prev) => prev.filter((r) => r.pin !== pin));
+      cloudNetwork.clearIncomingRequest(pin);
+
       const declineMsg: BroadcastMessage = {
         type: 'friend-decline',
         senderPin: myPin,
-        senderName: userProfile.name,
+        senderName: userProfileRef.current.name,
         targetPin: pin,
         timestamp: Date.now(),
       };
       walkieBroadcast.send(declineMsg);
       walkieP2P.sendToFriend(pin, declineMsg);
+      cloudNetwork.sendFriendReply(pin, declineMsg);
     },
-    [myPin, userProfile.name]
+    [myPin]
   );
 
-  // Rename friend / set custom nickname
   const handleRenameFriend = useCallback((id: string, newNickname: string) => {
     setFriends((prev) => {
       const updated = prev.map((f) => {
@@ -470,78 +688,102 @@ export default function App() {
     });
   }, []);
 
-  // Dynamic state refs for async listeners
-  const blockedPinsRef = useRef(blockedPins);
-  blockedPinsRef.current = blockedPins;
+  // ── Audio Unlock & Notifications Setup ───────────────────────────────────
 
-  const mutedUntilRef = useRef(mutedUntil);
-  mutedUntilRef.current = mutedUntil;
-
-  const friendsRef = useRef(friends);
-  friendsRef.current = friends;
-
-  const isDndRef = useRef(isDnd);
-  isDndRef.current = isDnd;
-
-  // Request notifications gracefully on initial user interaction
   useEffect(() => {
     const handleFirstUserGesture = () => {
+      audioEngine.unlockAudio();
       if ('Notification' in window && Notification.permission === 'default') {
         Notification.requestPermission().catch(() => {});
       }
       window.removeEventListener('click', handleFirstUserGesture);
       window.removeEventListener('touchstart', handleFirstUserGesture);
     };
-    window.addEventListener('click', handleFirstUserGesture);
-    window.addEventListener('touchstart', handleFirstUserGesture);
+    window.addEventListener('click', handleFirstUserGesture, { passive: true });
+    window.addEventListener('touchstart', handleFirstUserGesture, { passive: true });
     return () => {
       window.removeEventListener('click', handleFirstUserGesture);
       window.removeEventListener('touchstart', handleFirstUserGesture);
     };
   }, []);
 
-  // Show speaker notification (works when backgrounded / outside app)
+  const showSystemNotification = useCallback(
+    async (title: string, body: string, tag: string, icon?: string, onTap?: () => void) => {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+
+      // Prefer Service Worker registration notification on mobile Chrome / Android PWAs
+      if ('serviceWorker' in navigator) {
+        try {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg) {
+            await reg.showNotification(title, {
+              body,
+              tag,
+              icon: icon || '/pwa-192x192.png',
+              badge: '/pwa-192x192.png',
+            });
+            return;
+          }
+        } catch {
+          // Fall through to window Notification
+        }
+      }
+
+      try {
+        const notif = new Notification(title, {
+          body,
+          tag,
+          icon: icon || '/pwa-192x192.png',
+        });
+        if (onTap) {
+          notif.onclick = () => {
+            window.focus();
+            onTap();
+            notif.close();
+          };
+        }
+      } catch {
+        // Ignore if blocked by environment
+      }
+    },
+    []
+  );
+
+  // Show speaker notification (Lock Screen MediaSession + OS Notification)
   const showSpeakerNotification = useCallback(
     (senderName: string, senderPin: string) => {
-      // 1. Lock screen media session
       if ('mediaSession' in navigator) {
         try {
           navigator.mediaSession.metadata = new MediaMetadata({
             title: `${senderName} is speaking live...`,
             artist: '11:11 Walkie-Talkie',
-            album: 'Tap to mute for 5 mins',
+            album: 'Tap pause to mute for 5 mins',
             artwork: [
               { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
               { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' },
             ],
+          });
+          navigator.mediaSession.playbackState = 'playing';
+          navigator.mediaSession.setActionHandler('pause', () => {
+            handleMuteFriend(senderPin, 5);
+          });
+          navigator.mediaSession.setActionHandler('stop', () => {
+            handleMuteFriend(senderPin, 5);
           });
         } catch {
           // ignore
         }
       }
 
-      // 2. Web Notification (even outside the app)
-      if ('Notification' in window && Notification.permission === 'granted') {
-        try {
-          const notif = new Notification(`${senderName} is speaking...`, {
-            body: 'Tap to mute for 5 mins',
-            tag: 'tenten-speaking',
-            icon: '/pwa-192x192.png',
-            badge: '/pwa-192x192.png',
-            silent: false,
-          });
-
-          notif.onclick = () => {
-            window.focus();
-            handleMuteFriend(senderPin, 5);
-            notif.close();
-          };
-        } catch (e) {
-          console.warn('Notification error:', e);
-        }
-      }
+      showSystemNotification(
+        `${senderName} is speaking...`,
+        'Hold PTT to reply or tap to mute for 5 mins',
+        'tenten-speaking',
+        '/pwa-192x192.png',
+        () => handleMuteFriend(senderPin, 5)
+      );
     },
-    [handleMuteFriend]
+    [handleMuteFriend, showSystemNotification]
   );
 
   // Modals
@@ -549,7 +791,6 @@ export default function App() {
   const [isLockScreenGuideOpen, setIsLockScreenGuideOpen] = useState(false);
   const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
   const [isFriendManagerOpen, setIsFriendManagerOpen] = useState(false);
-  const [isSoundboardOpen, setIsSoundboardOpen] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isProfileEditOpen, setIsProfileEditOpen] = useState(false);
@@ -568,27 +809,6 @@ export default function App() {
   // Transmission logs
   const [logs, setLogs] = useState<TransmissionLog[]>([]);
 
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
-  const mediaStreamRef = useRef<MediaStream | null>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
-
-  // Initialize WebRTC P2P
-  useEffect(() => {
-    walkieP2P.init(myPin);
-  }, [myPin]);
-
-  // Save profile to localStorage
-  useEffect(() => {
-    localStorage.setItem('tenten_user_profile', JSON.stringify(userProfile));
-  }, [userProfile]);
-
-  // Save friends to localStorage
-  useEffect(() => {
-    localStorage.setItem('tenten_friends', JSON.stringify(friends));
-  }, [friends]);
-
-  // Handle Volume Change
   const handleVolumeChange = (newVol: number) => {
     setVolume(newVol);
     audioEngine.setIncomingVolume(newVol);
@@ -597,6 +817,9 @@ export default function App() {
   // Request Microphone
   const requestMicAccess = useCallback(async () => {
     try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        return null;
+      }
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
@@ -605,16 +828,13 @@ export default function App() {
         },
       });
       mediaStreamRef.current = stream;
-      setHasMicPermission(true);
       return stream;
     } catch (err) {
       console.warn('Microphone permission not granted:', err);
-      setHasMicPermission(false);
       return null;
     }
   }, []);
 
-  // Screen shake helper
   const triggerScreenShake = () => {
     setScreenShake(true);
     if ('vibrate' in navigator) {
@@ -623,25 +843,23 @@ export default function App() {
     setTimeout(() => setScreenShake(false), 500);
   };
 
-  // Universal Share App
   const handleShareApp = () => {
     const shareData = {
       title: '11:11 Live Walkie-Talkie',
-      text: `Talk with me live on 11:11 Walkie! My PIN is #${myPin}. Enter my PIN to connect!`,
+      text: `Talk with me live on 11:11 Walkie! Search my PIN #${myPin} to connect!`,
       url: window.location.href,
     };
     if (navigator.share && navigator.canShare && navigator.canShare(shareData)) {
       navigator.share(shareData).catch(() => {});
     } else {
       navigator.clipboard?.writeText(
-        `Join me on 11:11 Live Walkie-Talkie! Add my PIN #${myPin} at ${window.location.href}`
+        `Join me on 11:11 Live Walkie-Talkie! Search my PIN #${myPin} at ${window.location.href}`
       );
-      alert(`Link & PIN #${myPin} copied to clipboard! Share it with your friends!`);
+      alert(`Link & PIN #${myPin} copied to clipboard! Share it with your friends.`);
       audioEngine.playPokeSound();
     }
   };
 
-  // Reset all data
   const handleClearData = () => {
     localStorage.removeItem('tenten_friends');
     setFriends([]);
@@ -650,61 +868,119 @@ export default function App() {
     audioEngine.playPokeSound();
   };
 
-  // Central Incoming Message Handler (BroadcastChannel + WebRTC)
+  // Receiver UI safety watchdog so UI never sticks if peer disconnects mid-PTT
+  const bumpRxWatchdog = useCallback(() => {
+    if (rxWatchdogRef.current) clearTimeout(rxWatchdogRef.current);
+    rxWatchdogRef.current = setTimeout(() => {
+      audioEngine.stopLiveStream(false);
+      webrtcActiveFromPinRef.current = null;
+      setIsReceiving(false);
+      setIncomingSender(null);
+      setIncomingSenderPin(null);
+    }, 10000);
+  }, []);
+
+  const clearRxState = useCallback((playBeep = true) => {
+    if (rxWatchdogRef.current) {
+      clearTimeout(rxWatchdogRef.current);
+      rxWatchdogRef.current = null;
+    }
+    audioEngine.stopLiveStream(playBeep);
+    webrtcActiveFromPinRef.current = null;
+    setIsReceiving(false);
+    setIncomingSender(null);
+    setIncomingSenderPin(null);
+    if ('mediaSession' in navigator) {
+      try { navigator.mediaSession.playbackState = 'none'; } catch {}
+    }
+  }, []);
+
+  // Deduplicate incoming message deliveries across P2P + Cloud + Broadcast
+  const seenMsgKeysRef = useRef<Set<string>>(new Set());
+
+  // Central Incoming Message Handler (BroadcastChannel + WebRTC + CloudNetwork)
   const handleIncomingMessage = useCallback(
     (msg: BroadcastMessage) => {
       if (msg.senderPin === myPin) return;
       if (msg.targetPin && msg.targetPin !== myPin) return;
 
-      // Discard messages from blocked or temporarily muted friends
+      // Discard messages from blocked or muted contacts
       if (blockedPinsRef.current.includes(msg.senderPin)) return;
       if ((mutedUntilRef.current[msg.senderPin] || 0) > Date.now()) return;
+
+      // Deduplicate identical messages except live sequential audio chunks
+      if (msg.type !== 'audio-chunk') {
+        const key = `${msg.type}:${msg.senderPin}:${msg.timestamp}:${msg.txId || ''}`;
+        if (seenMsgKeysRef.current.has(key)) return;
+        seenMsgKeysRef.current.add(key);
+        if (seenMsgKeysRef.current.size > 300) {
+          const first = seenMsgKeysRef.current.values().next().value;
+          if (first) seenMsgKeysRef.current.delete(first);
+        }
+      }
+
+      const knownFriend = friendsRef.current.find((f) => f.pin === msg.senderPin);
+      const displaySenderName = knownFriend ? knownFriend.name : msg.senderName || `User #${msg.senderPin}`;
 
       if (msg.type === 'ptt-start') {
         if (!isDndRef.current) {
           setIsReceiving(true);
-          setIncomingSender(msg.senderName);
+          setIncomingSender(displaySenderName);
           setIncomingSenderPin(msg.senderPin);
           audioEngine.playPttStart();
-          showSpeakerNotification(msg.senderName, msg.senderPin);
+          bumpRxWatchdog();
+          showSpeakerNotification(displaySenderName, msg.senderPin);
+        }
+      } else if (msg.type === 'audio-chunk' && msg.audioData) {
+        if (isDndRef.current) return;
+        setIsReceiving(true);
+        setIncomingSender(displaySenderName);
+        setIncomingSenderPin(msg.senderPin);
+        bumpRxWatchdog();
+
+        // Only play Cloud PCM chunk if WebRTC live MediaStream is NOT active for this peer
+        if (webrtcActiveFromPinRef.current !== msg.senderPin) {
+          if (msg.txId) liveAudioHeardForTxRef.current.add(msg.txId);
+          audioEngine.playPcmChunk(msg.audioData);
         }
       } else if (msg.type === 'ptt-stop') {
-        if (!isDndRef.current) {
-          audioEngine.playRogerBeep();
-        }
-        audioEngine.stopLiveStream();
-        setIsReceiving(false);
-        setIncomingSender(null);
-        setIncomingSenderPin(null);
+        clearRxState(!isDndRef.current);
       } else if (msg.type === 'voice-message' && msg.audioData) {
-        if (!isDndRef.current) {
-          setIsReceiving(true);
-          setIncomingSender(msg.senderName);
-          setIncomingSenderPin(msg.senderPin);
-          showSpeakerNotification(msg.senderName, msg.senderPin);
+        const alreadyHeardLive = Boolean(msg.txId && liveAudioHeardForTxRef.current.has(msg.txId));
+        if (msg.txId) liveAudioHeardForTxRef.current.delete(msg.txId);
 
-          audioEngine.playRecordedVoice(
-            msg.audioData,
-            'crisp',
-            () => {},
-            () => {
-              setIsReceiving(false);
-              setIncomingSender(null);
-              setIncomingSenderPin(null);
-            }
-          );
+        if (!isDndRef.current) {
+          if (alreadyHeardLive) {
+            // Audio was already heard live in real time — end nicely without double-playing!
+            clearRxState(true);
+          } else {
+            // Missed offline clip or WebRTC failed -> play full recorded voice clip!
+            setIsReceiving(true);
+            setIncomingSender(displaySenderName);
+            setIncomingSenderPin(msg.senderPin);
+            bumpRxWatchdog();
+            showSpeakerNotification(displaySenderName, msg.senderPin);
+
+            audioEngine.playRecordedVoice(
+              msg.audioData,
+              'crisp',
+              () => {},
+              () => clearRxState(false)
+            );
+          }
         }
 
         setLogs((prev) => [
           {
-            id: 'log-' + Date.now(),
-            senderName: msg.senderName,
+            id: 'log-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            senderName: displaySenderName,
             senderPin: msg.senderPin,
             isSelf: false,
-            timestamp: new Date(),
+            timestamp: new Date(msg.timestamp || Date.now()),
             durationSec: msg.duration || 2,
-            transcript: `Voice transmission from ${msg.senderName}`,
+            transcript: `Voice transmission from ${displaySenderName}`,
             type: 'voice',
+            audioBlobUrl: msg.audioData,
           },
           ...prev,
         ]);
@@ -712,51 +988,42 @@ export default function App() {
         if (!isDndRef.current) {
           audioEngine.playPokeSound();
           triggerScreenShake();
+          showSystemNotification(
+            `${displaySenderName} nudged you!`,
+            'Open 11:11 to talk back live.',
+            'tenten-poke',
+            knownFriend?.avatar
+          );
         }
         setLogs((prev) => [
           {
             id: 'log-' + Date.now(),
-            senderName: msg.senderName,
+            senderName: displaySenderName,
             senderPin: msg.senderPin,
             isSelf: false,
             timestamp: new Date(),
             durationSec: 1,
-            transcript: `${msg.senderName} poked you!`,
+            transcript: `${displaySenderName} poked you!`,
             type: 'poke',
           },
           ...prev,
         ]);
-      } else if (msg.type === 'soundboard') {
-        if (!isDndRef.current) {
-          setLogs((prev) => [
-            {
-              id: 'log-' + Date.now(),
-              senderName: msg.senderName,
-              senderPin: msg.senderPin,
-              isSelf: false,
-              timestamp: new Date(),
-              durationSec: 2,
-              transcript: msg.text,
-              type: 'soundboard',
-            },
-            ...prev,
-          ]);
-        }
       } else if (msg.type === 'profile-query') {
         if (msg.targetPin && msg.targetPin !== myPin) return;
+        const prof = userProfileRef.current;
         const respMsg: BroadcastMessage = {
           type: 'profile-response',
           senderPin: myPin,
-          senderName: userProfile.name,
+          senderName: prof.name,
           targetPin: msg.senderPin,
           profile: {
-            name: userProfile.name,
-            avatar: userProfile.avatar,
-            banner: userProfile.banner,
-            noteStatus: userProfile.noteStatus,
-            bio: userProfile.bio,
-            age: userProfile.age,
-            accentColor: userProfile.accentColor,
+            name: prof.name,
+            avatar: prof.avatar,
+            banner: prof.banner,
+            noteStatus: prof.noteStatus,
+            bio: prof.bio,
+            age: prof.age,
+            accentColor: prof.accentColor,
           },
           timestamp: Date.now(),
         };
@@ -766,22 +1033,22 @@ export default function App() {
         const senderProfile = msg.profile;
         const senderName = senderProfile?.name || msg.senderName || `User #${msg.senderPin}`;
 
-        // Check if we already have this friend in our circle (re-adding or refreshing)
+        // Already connected/pending friend? Update or confirm cleanly
         const existingFriend = friendsRef.current.find((f) => f.pin === msg.senderPin);
         if (existingFriend) {
           const refreshedFriend: Friend = {
             ...existingFriend,
-            name: existingFriend.name === existingFriend.realName ? senderName : existingFriend.name,
+            name: existingFriend.name === existingFriend.realName || existingFriend.name.startsWith('User #') || existingFriend.name.startsWith('PIN #') ? senderName : existingFriend.name,
             realName: senderName,
             avatar: senderProfile?.avatar || existingFriend.avatar,
             banner: senderProfile?.banner || existingFriend.banner,
             noteStatus: senderProfile?.noteStatus || existingFriend.noteStatus,
             bio: senderProfile?.bio || existingFriend.bio,
-            age: senderProfile?.age,
+            age: senderProfile?.age ?? existingFriend.age,
             accentColor: senderProfile?.accentColor || existingFriend.accentColor,
             statusText: senderProfile?.noteStatus || 'Connected on 11:11',
             onlineStatus: 'online',
-            lastActive: 'Just now',
+            lastActive: 'Online now',
             isPending: false,
           };
 
@@ -790,26 +1057,28 @@ export default function App() {
             localStorage.setItem('tenten_friends', JSON.stringify(updated));
             return updated;
           });
+          cloudNetwork.clearIncomingRequest(msg.senderPin);
 
-          // Send back instant confirmation
+          const prof = userProfileRef.current;
           const acceptMsg: BroadcastMessage = {
             type: 'friend-accept',
             senderPin: myPin,
-            senderName: userProfile.name,
+            senderName: prof.name,
             targetPin: msg.senderPin,
             profile: {
-              name: userProfile.name,
-              avatar: userProfile.avatar,
-              banner: userProfile.banner,
-              noteStatus: userProfile.noteStatus,
-              bio: userProfile.bio,
-              age: userProfile.age,
-              accentColor: userProfile.accentColor,
+              name: prof.name,
+              avatar: prof.avatar,
+              banner: prof.banner,
+              noteStatus: prof.noteStatus,
+              bio: prof.bio,
+              age: prof.age,
+              accentColor: prof.accentColor,
             },
             timestamp: Date.now(),
           };
           walkieBroadcast.send(acceptMsg);
           walkieP2P.sendToFriend(msg.senderPin, acceptMsg);
+          cloudNetwork.sendFriendReply(msg.senderPin, acceptMsg);
           audioEngine.playRogerBeep();
           return;
         }
@@ -817,43 +1086,49 @@ export default function App() {
         const newReq: FriendRequest = {
           pin: msg.senderPin,
           name: senderName,
-          avatar: senderProfile?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+          avatar: senderProfile?.avatar || DEFAULT_AVATAR,
           banner: senderProfile?.banner,
           noteStatus: senderProfile?.noteStatus,
           bio: senderProfile?.bio,
           age: senderProfile?.age,
           accentColor: senderProfile?.accentColor || '#818cf8',
-          timestamp: Date.now(),
+          timestamp: msg.timestamp || Date.now(),
         };
 
         setIncomingRequests((prev) => [newReq, ...prev.filter((r) => r.pin !== msg.senderPin)]);
         audioEngine.playPokeSound();
 
-        if ('Notification' in window && Notification.permission === 'granted') {
-          try {
-            new Notification(`Friend Request: ${senderName}`, {
-              body: `User #${msg.senderPin} wants to connect with you on 11:11! Tap to accept.`,
-              tag: 'tenten-friend-request',
-              icon: newReq.avatar || '/pwa-192x192.png',
-            });
-          } catch {}
-        }
+        showSystemNotification(
+          `Friend Request: ${senderName}`,
+          `User #${msg.senderPin} wants to connect with you on 11:11!`,
+          'tenten-friend-request',
+          newReq.avatar
+        );
       } else if (msg.type === 'friend-accept') {
         const friendProfile = msg.profile;
         const friendName = friendProfile?.name || msg.senderName || `User #${msg.senderPin}`;
+        const existingFriend = friendsRef.current.find((f) => f.pin === msg.senderPin);
+
         const newFriend: Friend = {
           id: 'f-' + msg.senderPin,
-          name: friendName,
+          name:
+            existingFriend &&
+            existingFriend.realName &&
+            existingFriend.name !== existingFriend.realName &&
+            !existingFriend.name.startsWith('User #') &&
+            !existingFriend.name.startsWith('PIN #')
+              ? existingFriend.name
+              : friendName,
           realName: friendName,
           pin: msg.senderPin,
-          avatar: friendProfile?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
-          banner: friendProfile?.banner,
-          noteStatus: friendProfile?.noteStatus,
-          bio: friendProfile?.bio,
-          age: friendProfile?.age,
-          statusText: friendProfile?.noteStatus || `Connected on 11:11 via PIN #${msg.senderPin}`,
+          avatar: friendProfile?.avatar || existingFriend?.avatar || DEFAULT_AVATAR,
+          banner: friendProfile?.banner || existingFriend?.banner,
+          noteStatus: friendProfile?.noteStatus || existingFriend?.noteStatus,
+          bio: friendProfile?.bio || existingFriend?.bio,
+          age: friendProfile?.age ?? existingFriend?.age,
+          statusText: friendProfile?.noteStatus || `Connected on 11:11 (#${msg.senderPin})`,
           onlineStatus: 'online',
-          lastActive: 'Just now',
+          lastActive: 'Online now',
           accentColor: friendProfile?.accentColor || '#818cf8',
           isPending: false,
         };
@@ -866,23 +1141,22 @@ export default function App() {
         });
 
         setActiveFriend(newFriend);
+        walkieP2P.connect(msg.senderPin);
         audioEngine.playPokeSound();
 
-        if ('Notification' in window && Notification.permission === 'granted') {
-          try {
-            new Notification(`${friendName} accepted your friend request!`, {
-              body: 'You are now connected! Hold the PTT button to talk live.',
-              tag: 'tenten-friend-accepted',
-              icon: newFriend.avatar || '/pwa-192x192.png',
-            });
-          } catch {}
-        }
+        showSystemNotification(
+          `${friendName} accepted your friend request!`,
+          'Hold the PTT button to talk live.',
+          'tenten-friend-accepted',
+          newFriend.avatar
+        );
       } else if (msg.type === 'profile-update' && msg.profile) {
         const updatedProfile = msg.profile;
         setFriends((prev) => {
           const updated = prev.map((f) => {
             if (f.pin === msg.senderPin) {
-              const keepCustomNickname = f.realName && f.name !== f.realName;
+              const keepCustomNickname =
+                f.realName && f.name !== f.realName && !f.name.startsWith('User #') && !f.name.startsWith('PIN #');
               return {
                 ...f,
                 name: keepCustomNickname ? f.name : updatedProfile.name,
@@ -891,6 +1165,7 @@ export default function App() {
                 banner: updatedProfile.banner || f.banner,
                 noteStatus: updatedProfile.noteStatus,
                 bio: updatedProfile.bio,
+                age: updatedProfile.age ?? f.age,
                 statusText: updatedProfile.noteStatus || f.statusText,
               };
             }
@@ -903,10 +1178,7 @@ export default function App() {
         setFriends((prev) => {
           const updated = prev.map((f) => {
             if (f.pin === msg.senderPin && f.isPending) {
-              return {
-                ...f,
-                statusText: 'Connection request declined',
-              };
+              return { ...f, statusText: 'Connection request declined' };
             }
             return f;
           });
@@ -914,15 +1186,11 @@ export default function App() {
           return updated;
         });
       } else if (msg.type === 'friend-remove') {
-        // Friend removed connection: sync local state so both sides are clear to re-add
         setFriends((prev) => {
           const updated = prev.filter((f) => f.pin !== msg.senderPin);
           localStorage.setItem('tenten_friends', JSON.stringify(updated));
           return updated;
         });
-        if (activeFriend?.pin === msg.senderPin) {
-          setActiveFriend(null);
-        }
         setIncomingRequests((prev) => {
           const filtered = prev.filter((r) => r.pin !== msg.senderPin);
           localStorage.setItem('tenten_friend_requests', JSON.stringify(filtered));
@@ -931,15 +1199,16 @@ export default function App() {
         audioEngine.playPokeSound();
       }
     },
-    [myPin, showSpeakerNotification]
+    [myPin, bumpRxWatchdog, clearRxState, showSpeakerNotification, showSystemNotification]
   );
 
-  // Subscribe to BroadcastChannel & WebRTC
+  // Subscribe to BroadcastChannel, WebRTC, and CloudNetwork
   useEffect(() => {
     const unsubBroadcast = walkieBroadcast.subscribe(handleIncomingMessage);
     const unsubP2P = walkieP2P.onMessage(handleIncomingMessage);
+    const unsubCloud = cloudNetwork.onMessage(handleIncomingMessage);
 
-    // Live WebRTC Audio Stream listener (direct real-time speaking)
+    // Live WebRTC Audio Stream listener
     const unsubCall = walkieP2P.onIncomingCall((callerPin, remoteStream) => {
       if (blockedPinsRef.current.includes(callerPin)) return;
       if ((mutedUntilRef.current[callerPin] || 0) > Date.now()) return;
@@ -948,111 +1217,143 @@ export default function App() {
       const callerObj = friendsRef.current.find((f) => f.pin === callerPin);
       const callerName = callerObj ? callerObj.name : `Friend #${callerPin}`;
 
+      webrtcActiveFromPinRef.current = callerPin;
+      if (currentTxIdRef.current) liveAudioHeardForTxRef.current.add(currentTxIdRef.current);
+
       setIsReceiving(true);
       setIncomingSender(callerName);
       setIncomingSenderPin(callerPin);
+      bumpRxWatchdog();
 
-      // Play real-time live incoming audio
-      audioEngine.playLiveStream(remoteStream);
-      showSpeakerNotification(callerName, callerPin);
+      audioEngine.playLiveStream(remoteStream, () => {
+        showSpeakerNotification(callerName, callerPin);
+      });
 
-      // When remote audio track ceases
-      const audioTrack = remoteStream.getAudioTracks()[0];
-      if (audioTrack) {
-        audioTrack.onended = () => {
-          audioEngine.stopLiveStream();
-          setIsReceiving(false);
-          setIncomingSender(null);
-          setIncomingSenderPin(null);
-        };
+      const tracks = remoteStream.getAudioTracks();
+      if (tracks.length > 0) {
+        tracks[0].addEventListener('ended', () => {
+          clearRxState(true);
+        });
       }
     });
 
     const unsubCallEnd = walkieP2P.onCallEnd(() => {
-      audioEngine.stopLiveStream();
-      setIsReceiving(false);
-      setIncomingSender(null);
-      setIncomingSenderPin(null);
+      clearRxState(true);
     });
 
     return () => {
       unsubBroadcast();
       unsubP2P();
+      unsubCloud();
       unsubCall();
       unsubCallEnd();
     };
-  }, [handleIncomingMessage, showSpeakerNotification]);
+  }, [handleIncomingMessage, bumpRxWatchdog, clearRxState, showSpeakerNotification]);
 
-  // PTT Start (Records real mic voice & streams live to friend)
+  // ── PTT Start (WebRTC live stream + Real-time Cloud PCM fallback + Recording) ──
+
   const handlePttStart = useCallback(async () => {
     if (isTransmitting || isReceiving) return;
+    const friend = activeFriendRef.current;
+    if (!friend) return;
 
+    audioEngine.unlockAudio();
+    isPttPressedRef.current = true;
+
+    // Acquire microphone if needed
     let stream = mediaStreamRef.current;
-    if (!stream && navigator.mediaDevices) {
+    if (!stream || stream.getTracks().every((t) => t.readyState === 'ended')) {
       stream = await requestMicAccess();
     }
+
+    // Race guard: if user already released finger during initial permission dialog, abort cleanly!
+    if (!isPttPressedRef.current && !isLockedRef.current) {
+      return;
+    }
+
+    if (!stream) {
+      alert('Microphone permission is required to talk! Please allow microphone access in your browser settings.');
+      isPttPressedRef.current = false;
+      setIsLockedOnAir(false);
+      return;
+    }
+
+    const txId = `${myPin}-${Date.now()}`;
+    currentTxIdRef.current = txId;
 
     audioEngine.playPttStart();
     setIsTransmitting(true);
     setTransmissionDuration(0);
 
+    // 1. Signal friend that we started PTT
     const pttStartMsg: BroadcastMessage = {
       type: 'ptt-start',
       senderPin: myPin,
-      senderName: userProfile.name,
-      targetPin: activeFriend ? activeFriend.pin : undefined,
+      senderName: userProfileRef.current.name,
+      targetPin: friend.pin,
+      txId,
       timestamp: Date.now(),
     };
     walkieBroadcast.send(pttStartMsg);
-    if (activeFriend) {
-      walkieP2P.sendToFriend(activeFriend.pin, pttStartMsg);
-      // LIVE AUDIO: stream real-time voice while holding PTT
-      if (stream) {
-        walkieP2P.callFriend(activeFriend.pin, stream);
-      }
-    }
+    walkieP2P.sendToFriend(friend.pin, pttStartMsg);
+    cloudNetwork.sendMessage(friend.pin, pttStartMsg);
 
-    // Start recording real microphone audio
-    if (stream) {
-      try {
-        audioChunksRef.current = [];
-        let mimeType = '';
-        if (typeof MediaRecorder !== 'undefined') {
-          if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
-            mimeType = 'audio/webm;codecs=opus';
-          } else if (MediaRecorder.isTypeSupported('audio/webm')) {
-            mimeType = 'audio/webm';
-          } else if (MediaRecorder.isTypeSupported('audio/mp4')) {
-            mimeType = 'audio/mp4';
-          }
-          const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-          recorder.ondataavailable = (e) => {
-            if (e.data && e.data.size > 0) {
-              audioChunksRef.current.push(e.data);
-            }
-          };
-          recorder.start(100);
-          mediaRecorderRef.current = recorder;
-        }
-      } catch (err) {
-        console.warn('Failed to start MediaRecorder:', err);
+    // 2. Open direct WebRTC live voice call
+    walkieP2P.callFriend(friend.pin, stream);
+
+    // 3. Stream live 12kHz PCM chunks over Cloud WSS & BroadcastChannel (bypassing NAT firewalls!)
+    let chunkSeq = 0;
+    audioEngine.startPcmCapture(stream, (b64Pcm) => {
+      chunkSeq++;
+      const chunkMsg: BroadcastMessage = {
+        type: 'audio-chunk',
+        senderPin: myPin,
+        senderName: userProfileRef.current.name,
+        targetPin: friend.pin,
+        txId,
+        audioData: b64Pcm,
+        duration: chunkSeq,
+        timestamp: Date.now(),
+      };
+      cloudNetwork.sendMessage(friend.pin, chunkMsg);
+      walkieBroadcast.send(chunkMsg);
+    });
+
+    // 4. Start MediaRecorder for full clip replay & offline delivery
+    try {
+      audioChunksRef.current = [];
+      if (typeof MediaRecorder !== 'undefined') {
+        const supported =
+          ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find((m) =>
+            MediaRecorder.isTypeSupported(m)
+          ) || '';
+        const recorder = new MediaRecorder(stream, supported ? { mimeType: supported } : undefined);
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) audioChunksRef.current.push(e.data);
+        };
+        recorder.start(100);
+        mediaRecorderRef.current = recorder;
       }
+    } catch (err) {
+      console.warn('[11:11] MediaRecorder start failed:', err);
     }
 
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = setInterval(() => {
       setTransmissionDuration((prev) => prev + 1);
     }, 1000);
-  }, [isTransmitting, isReceiving, myPin, userProfile.name, activeFriend, requestMicAccess]);
+  }, [isTransmitting, isReceiving, myPin, requestMicAccess]);
 
-  // PTT Stop (Sends real recorded audio over WebRTC & BroadcastChannel)
+  // ── PTT Stop ─────────────────────────────────────────────────────────────
+
   const handlePttStop = useCallback(() => {
+    isPttPressedRef.current = false;
     if (!isTransmitting && !isLockedOnAir) return;
 
-    // End active live WebRTC call
+    audioEngine.stopPcmCapture();
     walkieP2P.endCurrentCall();
-
     audioEngine.playRogerBeep();
+
     setIsTransmitting(false);
     setIsLockedOnAir(false);
 
@@ -1061,96 +1362,121 @@ export default function App() {
       timerRef.current = null;
     }
 
+    const friend = activeFriendRef.current;
     const duration = Math.max(1, transmissionDuration);
-    const targetLabel = activeFriend ? activeFriend.name : 'Friend';
+    const targetLabel = friend ? friend.name : 'Friend';
+    const txId = currentTxIdRef.current || `${myPin}-${Date.now()}`;
+    const prof = userProfileRef.current;
 
-    // Stop MediaRecorder and transmit real audio
+    const sendStopControl = () => {
+      const pttStopMsg: BroadcastMessage = {
+        type: 'ptt-stop',
+        senderPin: myPin,
+        senderName: prof.name,
+        targetPin: friend?.pin,
+        txId,
+        timestamp: Date.now(),
+      };
+      walkieBroadcast.send(pttStopMsg);
+      if (friend) {
+        walkieP2P.sendToFriend(friend.pin, pttStopMsg);
+        cloudNetwork.sendMessage(friend.pin, pttStopMsg);
+      }
+    };
+
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
       const recorder = mediaRecorderRef.current;
       recorder.onstop = () => {
         if (audioChunksRef.current.length > 0) {
           const mime = recorder.mimeType || 'audio/webm';
           const audioBlob = new Blob(audioChunksRef.current, { type: mime });
+          const localPlayUrl = URL.createObjectURL(audioBlob);
+
+          setLogs((prev) => [
+            {
+              id: 'log-' + Date.now(),
+              senderName: prof.name,
+              senderPin: myPin,
+              isSelf: true,
+              timestamp: new Date(),
+              durationSec: duration,
+              transcript: `Voice message to ${targetLabel}`,
+              type: 'voice',
+              audioBlobUrl: localPlayUrl,
+            },
+            ...prev,
+          ]);
+
           const reader = new FileReader();
           reader.onloadend = () => {
             const base64Audio = reader.result as string;
             const voiceMsg: BroadcastMessage = {
               type: 'voice-message',
               senderPin: myPin,
-              senderName: userProfile.name,
-              targetPin: activeFriend ? activeFriend.pin : undefined,
+              senderName: prof.name,
+              targetPin: friend?.pin,
+              txId,
               audioData: base64Audio,
               duration,
               timestamp: Date.now(),
             };
 
-            if (activeFriend) {
-              walkieP2P.sendToFriend(activeFriend.pin, voiceMsg);
+            if (friend) {
+              walkieP2P.sendToFriend(friend.pin, voiceMsg);
+              cloudNetwork.sendMessage(friend.pin, voiceMsg);
             }
             walkieBroadcast.send(voiceMsg);
           };
           reader.readAsDataURL(audioBlob);
+        } else {
+          sendStopControl();
         }
       };
       recorder.stop();
     } else {
-      const pttStopMsg: BroadcastMessage = {
-        type: 'ptt-stop',
-        senderPin: myPin,
-        senderName: userProfile.name,
-        targetPin: activeFriend ? activeFriend.pin : undefined,
-        timestamp: Date.now(),
-      };
-      walkieBroadcast.send(pttStopMsg);
-      if (activeFriend) {
-        walkieP2P.sendToFriend(activeFriend.pin, pttStopMsg);
-      }
+      sendStopControl();
+      setLogs((prev) => [
+        {
+          id: 'log-' + Date.now(),
+          senderName: prof.name,
+          senderPin: myPin,
+          isSelf: true,
+          timestamp: new Date(),
+          durationSec: duration,
+          transcript: `Live voice to ${targetLabel}`,
+          type: 'voice',
+        },
+        ...prev,
+      ]);
     }
+  }, [isTransmitting, isLockedOnAir, transmissionDuration, myPin]);
 
-    setLogs((prev) => [
-      {
-        id: 'log-' + Date.now(),
-        senderName: userProfile.name,
-        senderPin: myPin,
-        isSelf: true,
-        timestamp: new Date(),
-        durationSec: duration,
-        transcript: `Voice message to ${targetLabel}`,
-        type: 'voice',
-      },
-      ...prev,
-    ]);
-  }, [
-    isTransmitting,
-    isLockedOnAir,
-    transmissionDuration,
-    myPin,
-    userProfile.name,
-    activeFriend,
-  ]);
-
-  // Toggle Hands-Free Locked Mode
   const handleToggleLockOnAir = () => {
     if (isLockedOnAir) {
+      setIsLockedOnAir(false);
+      isLockedRef.current = false;
       handlePttStop();
     } else {
       setIsLockedOnAir(true);
+      isLockedRef.current = true;
       handlePttStart();
     }
   };
 
   // Send Poke
   const handleSendPoke = () => {
+    audioEngine.unlockAudio();
     audioEngine.playPokeSound();
     triggerScreenShake();
 
     const targetLabel = activeFriend ? activeFriend.name : 'Friend';
     const targetPin = activeFriend ? activeFriend.pin : undefined;
+    const prof = userProfileRef.current;
 
     const pokeMsg: BroadcastMessage = {
       type: 'poke',
       senderPin: myPin,
-      senderName: userProfile.name,
+      senderName: prof.name,
       targetPin,
       timestamp: Date.now(),
     };
@@ -1158,12 +1484,13 @@ export default function App() {
     walkieBroadcast.send(pokeMsg);
     if (activeFriend) {
       walkieP2P.sendToFriend(activeFriend.pin, pokeMsg);
+      cloudNetwork.sendMessage(activeFriend.pin, pokeMsg);
     }
 
     setLogs((prev) => [
       {
         id: 'log-' + Date.now(),
-        senderName: userProfile.name,
+        senderName: prof.name,
         senderPin: myPin,
         isSelf: true,
         timestamp: new Date(),
@@ -1175,38 +1502,7 @@ export default function App() {
     ]);
   };
 
-  // Soundboard broadcast
-  const handleBroadcastSound = (name: string, _soundType: 'siren' | 'roger' | 'alert' | 'wakeup') => {
-    const sbMsg: BroadcastMessage = {
-      type: 'soundboard',
-      senderPin: myPin,
-      senderName: userProfile.name,
-      targetPin: activeFriend ? activeFriend.pin : undefined,
-      text: name,
-      timestamp: Date.now(),
-    };
-
-    walkieBroadcast.send(sbMsg);
-    if (activeFriend) {
-      walkieP2P.sendToFriend(activeFriend.pin, sbMsg);
-    }
-
-    setLogs((prev) => [
-      {
-        id: 'log-' + Date.now(),
-        senderName: userProfile.name,
-        senderPin: myPin,
-        isSelf: true,
-        timestamp: new Date(),
-        durationSec: 2,
-        transcript: name,
-        type: 'soundboard',
-      },
-      ...prev,
-    ]);
-  };
-
-  // Delete / Remove friend (Cleanly disconnects and syncs with peer)
+  // Delete / Remove friend
   const handleDeleteFriend = (id: string) => {
     const friendToDelete = friends.find((f) => f.id === id);
     setFriends((prev) => {
@@ -1221,12 +1517,13 @@ export default function App() {
       const removeMsg: BroadcastMessage = {
         type: 'friend-remove',
         senderPin: myPin,
-        senderName: userProfile.name,
+        senderName: userProfileRef.current.name,
         targetPin: friendToDelete.pin,
         timestamp: Date.now(),
       };
       walkieBroadcast.send(removeMsg);
       walkieP2P.sendToFriend(friendToDelete.pin, removeMsg);
+      cloudNetwork.sendFriendReply(friendToDelete.pin, removeMsg);
 
       walkieP2P.endCurrentCall();
 
@@ -1338,6 +1635,7 @@ export default function App() {
           onDeclineRequest={handleDeclineFriendRequest}
           onDeleteFriend={handleDeleteFriend}
           onRefreshFriend={handleRefreshFriend}
+          isCloudOnline={isCloudOnline}
         />
       </main>
 
@@ -1397,7 +1695,7 @@ export default function App() {
         isInstallable={isInstallable}
       />
 
-      {/* Friend Manager Modal with Real Social Search */}
+      {/* Friend Manager Modal with Real Cloud + P2P Social Search */}
       <FriendManagerModal
         isOpen={isFriendManagerOpen}
         onClose={() => setIsFriendManagerOpen(false)}
@@ -1417,13 +1715,16 @@ export default function App() {
         onRenameFriend={handleRenameFriend}
       />
 
-      {/* QR Code Modal (Includes Share Button Inside) */}
+      {/* QR Code Modal (Includes Camera Scanner + Gallery Scanner + Share Button) */}
       <QRCodeModal
         isOpen={isQrModalOpen}
         onClose={() => setIsQrModalOpen(false)}
         myPin={myPin}
         userName={userProfile.name}
-        onAddFriend={(_name, pin) => handleSendFriendRequest(pin)}
+        onAddFriend={async (_name, pin) => {
+          const found = await handleSearchUser(pin);
+          handleSendFriendRequest(pin, found || undefined);
+        }}
         targetFriend={qrTargetFriend}
         onShareApp={handleShareApp}
         initialTab={qrInitialTab}

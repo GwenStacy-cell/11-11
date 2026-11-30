@@ -51,6 +51,7 @@ export interface FoundUser {
   bio?: string;
   age?: number;
   accentColor?: string;
+  online?: boolean;
 }
 
 export type VoiceFilter = 'classic-walkie' | 'crisp' | 'megaphone' | 'deep-radio';
@@ -86,6 +87,7 @@ export interface BroadcastMessage {
   senderPin: string;
   senderName: string;
   targetPin?: string;
+  txId?: string;
   audioData?: string; // base64 or audio snippet
   text?: string;
   duration?: number;

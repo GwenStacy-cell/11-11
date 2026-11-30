@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   X,
-  Smartphone,
   Share2,
   Check,
   ShieldCheck,
@@ -10,8 +9,7 @@ import {
   Share,
   Download,
   Zap,
-  CheckCircle2,
-  Sparkles,
+  Smartphone,
 } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { audioEngine } from '../utils/audioEffects';
@@ -26,7 +24,6 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({ isOpen, onClos
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [copiedLink, setCopiedLink] = useState(false);
   const [activeTab, setActiveTab] = useState<'install' | 'share'>('install');
-  const [downloadTriggered, setDownloadTriggered] = useState(false);
 
   if (!isOpen) return null;
 
@@ -34,7 +31,6 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({ isOpen, onClos
 
   const handleDownloadAndInstall = async () => {
     audioEngine.playPokeSound();
-    setDownloadTriggered(true);
 
     if (isInstallable) {
       try {
@@ -49,10 +45,9 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({ isOpen, onClos
     }
 
     if (isIOS) {
-      alert('To install directly on iPhone: Tap the Share button at the bottom of Safari, then choose "Add to Home Screen".');
+      alert('To install on iPhone: Tap the Share button at the bottom of Safari, then choose "Add to Home Screen".');
     } else {
-      // Android / Chrome
-      alert('To install directly on Android: Tap Chrome menu (three dots ⋮) at top right, then choose "Install app" or "Add to Home screen".');
+      alert('To install on Android: Tap Chrome menu (three dots) at top right, then choose "Install app" or "Add to Home screen".');
     }
   };
 
@@ -90,24 +85,24 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({ isOpen, onClos
       <div className="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
         
         {/* Header */}
-        <div className="p-5 bg-gradient-to-br from-zinc-900 via-zinc-900 to-amber-950/40 border-b border-zinc-800 flex items-center justify-between">
+        <div className="p-5 bg-gradient-to-br from-zinc-900 via-zinc-900 to-indigo-950/40 border-b border-zinc-800 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-500 via-orange-500 to-rose-500 flex items-center justify-center font-black text-black shadow-lg shadow-amber-500/20">
-              <Download className="w-5 h-5 text-black" />
+            <div className="w-10 h-10 rounded-2xl bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center font-black text-indigo-400 shadow-lg">
+              <Download className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-base font-bold text-white flex items-center gap-2">
                 <span>Download 11:11 Walkie</span>
                 <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                  Vercel Live
+                  Auto-Updating
                 </span>
               </h2>
-              <p className="text-xs text-zinc-400">Download directly to your phone & lock screen</p>
+              <p className="text-xs text-zinc-400">Install directly to your phone & lock screen</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-full text-zinc-400 hover:text-white hover:bg-zinc-800 transition"
+            className="p-2 rounded-full text-zinc-400 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -117,9 +112,9 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({ isOpen, onClos
         <div className="flex border-b border-zinc-800 bg-zinc-950/60 p-1 gap-1 text-[11px] font-semibold">
           <button
             onClick={() => setActiveTab('install')}
-            className={`flex-1 py-2 px-3 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
+            className={`flex-1 py-2 px-3 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
               activeTab === 'install'
-                ? 'bg-amber-500 text-black font-bold shadow-md'
+                ? 'bg-indigo-600 text-white font-bold shadow-md'
                 : 'text-zinc-400 hover:text-white'
             }`}
           >
@@ -128,9 +123,9 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({ isOpen, onClos
           </button>
           <button
             onClick={() => setActiveTab('share')}
-            className={`flex-1 py-2 px-3 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
+            className={`flex-1 py-2 px-3 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
               activeTab === 'share'
-                ? 'bg-amber-500 text-black font-bold shadow-md'
+                ? 'bg-indigo-600 text-white font-bold shadow-md'
                 : 'text-zinc-400 hover:text-white'
             }`}
           >
@@ -148,45 +143,45 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({ isOpen, onClos
                 <div className="p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl flex items-start gap-3">
                   <ShieldCheck className="w-6 h-6 text-emerald-400 shrink-0 mt-0.5" />
                   <div>
-                    <h4 className="text-sm font-bold text-emerald-300">App Already Installed!</h4>
+                    <h4 className="text-sm font-bold text-emerald-300">App Already Installed</h4>
                     <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
-                      You are running <strong>11:11 Live Walkie</strong> in standalone mode. Incoming voice plays aloud directly through your phone speaker even when screen is locked!
+                      You are running <strong>11:11 Live Walkie</strong> as an installed app. Updates install automatically whenever published.
                     </p>
                   </div>
                 </div>
               ) : (
-                /* Primary Direct Download Box from Vercel */
-                <div className="p-5 bg-gradient-to-br from-amber-500/15 via-orange-500/10 to-transparent border border-amber-500/40 rounded-3xl text-center space-y-3.5 shadow-xl">
-                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 text-black font-black flex items-center justify-center mx-auto shadow-xl shadow-amber-500/30">
-                    <Download className="w-6 h-6 text-black" />
+                /* Primary Direct Download Box */
+                <div className="p-5 bg-indigo-950/30 border border-indigo-500/30 rounded-3xl text-center space-y-3.5 shadow-xl">
+                  <div className="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center mx-auto shadow-lg">
+                    <Download className="w-6 h-6" />
                   </div>
                   <div>
                     <div className="flex items-center justify-center gap-2">
-                      <h3 className="text-base font-extrabold text-white">Direct Vercel App Download</h3>
-                      <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
-                        Vercel PWA
+                      <h3 className="text-base font-extrabold text-white">Direct App Install</h3>
+                      <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+                        PWA
                       </span>
                     </div>
                     <p className="text-xs text-zinc-300 mt-1.5 max-w-xs mx-auto leading-relaxed">
-                      Download and install 11:11 directly from Vercel to your home screen with zero app store hassle!
+                      Install 11:11 directly to your home screen with automatic updates and zero app store hassle.
                     </p>
                   </div>
 
                   <button
                     onClick={handleDownloadAndInstall}
-                    className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 hover:from-amber-400 hover:to-orange-400 text-zinc-950 font-black text-sm shadow-xl shadow-amber-500/30 flex items-center justify-center gap-2 transition-all transform active:scale-98 cursor-pointer"
+                    className="w-full py-3.5 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer"
                   >
-                    <Download className="w-4.5 h-4.5 text-zinc-950" />
+                    <Download className="w-4 h-4" />
                     <span>Download / Install 11:11 App</span>
                   </button>
 
                   <div className="flex items-center justify-center gap-3 text-[11px] text-zinc-400 pt-1">
                     <span className="flex items-center gap-1">
-                      <Zap className="w-3.5 h-3.5 text-amber-400" /> Instant Install
+                      <Zap className="w-3.5 h-3.5 text-indigo-400" /> Auto-Updates
                     </span>
                     <span>·</span>
                     <span className="flex items-center gap-1">
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> 100% Free & Safe
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Free & Safe
                     </span>
                   </div>
                 </div>
@@ -196,14 +191,15 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({ isOpen, onClos
               {isIOS && !isInstalled && (
                 <div className="p-4 bg-zinc-950 border border-zinc-800 rounded-2xl space-y-2.5">
                   <div className="flex items-center gap-2 text-xs font-bold text-white">
-                    <span className="w-6 h-6 rounded-lg bg-zinc-800 flex items-center justify-center text-[11px]">🍎</span>
+                    <span className="w-6 h-6 rounded-lg bg-zinc-800 flex items-center justify-center text-indigo-400">
+                      <Smartphone className="w-3.5 h-3.5" />
+                    </span>
                     <span>Install on iPhone (Safari)</span>
                   </div>
                   <ol className="text-xs text-zinc-300 space-y-2 list-decimal list-inside pl-1">
-                    <li>Tap the <strong>Share</strong> button <Share className="w-3.5 h-3.5 inline text-amber-400 mx-0.5" /> at the bottom of Safari.</li>
+                    <li>Tap the <strong>Share</strong> button <Share className="w-3.5 h-3.5 inline text-indigo-400 mx-0.5" /> at the bottom of Safari.</li>
                     <li>Scroll down and select <strong>Add to Home Screen</strong> <PlusSquare className="w-3.5 h-3.5 inline text-emerald-400 mx-0.5" />.</li>
                     <li>Tap <strong>Add</strong> in the top right corner.</li>
-                    <li>Open 11:11 from your home screen — audio will play continuously even when your phone is locked!</li>
                   </ol>
                 </div>
               )}
@@ -212,14 +208,15 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({ isOpen, onClos
               {!isIOS && !isInstalled && (
                 <div className="p-4 bg-zinc-950 border border-zinc-800 rounded-2xl space-y-2.5">
                   <div className="flex items-center gap-2 text-xs font-bold text-white">
-                    <span className="w-6 h-6 rounded-lg bg-zinc-800 flex items-center justify-center text-[11px]">🤖</span>
+                    <span className="w-6 h-6 rounded-lg bg-zinc-800 flex items-center justify-center text-emerald-400">
+                      <Smartphone className="w-3.5 h-3.5" />
+                    </span>
                     <span>Install on Android (Chrome / Samsung)</span>
                   </div>
                   <ol className="text-xs text-zinc-300 space-y-2 list-decimal list-inside pl-1">
-                    <li>Tap the Chrome menu (<strong>⋮</strong> three dots) in the top right.</li>
+                    <li>Tap the Chrome menu (three dots) in the top right.</li>
                     <li>Select <strong>Add to Home screen</strong> or <strong>Install app</strong>.</li>
                     <li>Tap <strong>Install</strong> to confirm.</li>
-                    <li>11:11 will be added to your app drawer & home screen with lock screen widget!</li>
                   </ol>
                 </div>
               )}
@@ -228,9 +225,9 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({ isOpen, onClos
 
           {activeTab === 'share' && (
             <div className="space-y-4">
-              <div className="p-4 bg-gradient-to-br from-amber-500/10 to-orange-500/10 border border-amber-500/30 rounded-2xl">
+              <div className="p-4 bg-indigo-950/30 border border-indigo-500/30 rounded-2xl">
                 <div className="text-xs font-semibold text-zinc-400">YOUR WALKIE PIN CODE</div>
-                <div className="text-3xl font-black font-mono text-amber-400 mt-1">#{myPin}</div>
+                <div className="text-3xl font-black font-mono text-indigo-400 mt-1">#{myPin}</div>
                 <div className="text-[11px] text-zinc-400 mt-1">
                   Friends need this 4-digit code to connect and speak to your walkie.
                 </div>
@@ -239,7 +236,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({ isOpen, onClos
               <div className="flex gap-2">
                 <button
                   onClick={handleNativeShare}
-                  className="flex-1 py-3 px-4 bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition-transform active:scale-95 shadow-md cursor-pointer"
+                  className="flex-1 py-3 px-4 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition-transform active:scale-95 shadow-md cursor-pointer"
                 >
                   <Share2 className="w-4 h-4" />
                   <span>Share Invite Sheet</span>
