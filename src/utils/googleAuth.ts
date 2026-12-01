@@ -42,6 +42,8 @@ declare global {
 
 const CLIENT_ID_STORAGE_KEY = 'tenten_google_client_id';
 const USER_GMAIL_STORAGE_KEY = 'tenten_google_account';
+const DEFAULT_PUBLIC_GOOGLE_CLIENT_ID =
+  '682705603567-67tms5f2nqolmk6gm2tfh3me6v4q7euo.apps.googleusercontent.com';
 
 export function getGoogleClientId(): string {
   const envId = (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID;
@@ -52,7 +54,7 @@ export function getGoogleClientId(): string {
     const saved = localStorage.getItem(CLIENT_ID_STORAGE_KEY);
     if (saved && saved.trim()) return saved.trim();
   }
-  return '';
+  return DEFAULT_PUBLIC_GOOGLE_CLIENT_ID;
 }
 
 export function saveCustomGoogleClientId(clientId: string) {

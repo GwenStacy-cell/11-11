@@ -18,7 +18,6 @@ import {
   Radio,
   Bell,
   Loader2,
-  KeyRound,
 } from 'lucide-react';
 import { UserProfile, AppTheme, ThemeId, Friend } from '../types';
 import { THEMES } from '../data/themes';
@@ -27,7 +26,6 @@ import { compressImageFile } from '../utils/imageUtils';
 import {
   signInWithGooglePopup,
   getGoogleClientId,
-  saveCustomGoogleClientId,
   GoogleUserAccount,
 } from '../utils/googleAuth';
 
@@ -85,8 +83,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [manualBlockPin, setManualBlockPin] = useState('');
   const [isLinkingGoogle, setIsLinkingGoogle] = useState(false);
   const [googleErr, setGoogleErr] = useState('');
-  const [showOAuthSetup, setShowOAuthSetup] = useState(false);
-  const [clientIdDraft, setClientIdDraft] = useState(() => getGoogleClientId());
   const [notifPerm, setNotifPerm] = useState<string>(() =>
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
   );
@@ -323,25 +319,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   disabled={isLinkingGoogle}
                   onClick={async () => {
                     setGoogleErr('');
-                    const cid = clientIdDraft.trim() || getGoogleClientId();
-                    if (!cid) {
-                      setShowOAuthSetup(true);
-                      setGoogleErr('Set VITE_GOOGLE_CLIENT_ID in Vercel or enter your OAuth Client ID below.');
-                      return;
-                    }
-                    if (clientIdDraft.trim()) saveCustomGoogleClientId(clientIdDraft.trim());
+                    const cid = getGoogleClientId();
                     setIsLinkingGoogle(true);
                     try {
                       const acc = await signInWithGooglePopup(cid);
                       await onGoogleLogin?.(acc);
                       audioEngine.playPokeSound();
                     } catch (err: any) {
-                      if (err?.message === 'GOOGLE_CLIENT_ID_MISSING') {
-                        setShowOAuthSetup(true);
-                        setGoogleErr('Google Client ID not set yet.');
-                      } else {
-                        setGoogleErr(err?.message || 'Google sign-in failed.');
-                      }
+                      setGoogleErr(err?.message || 'Google sign-in failed.');
                     } finally {
                       setIsLinkingGoogle(false);
                     }
@@ -364,25 +349,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {googleErr && (
                   <div className="text-[11px] text-rose-300 bg-rose-950/40 border border-rose-500/30 rounded-xl p-2">
                     {googleErr}
-                  </div>
-                )}
-
-                {(showOAuthSetup || !getGoogleClientId()) && (
-                  <div className="p-2.5 bg-zinc-900/90 border border-zinc-800 rounded-xl space-y-1.5">
-                    <div className="flex items-center gap-1.5 text-[10px] font-bold text-indigo-300">
-                      <KeyRound className="w-3 h-3" />
-                      <span>Google OAuth Client ID</span>
-                    </div>
-                    <input
-                      type="text"
-                      value={clientIdDraft}
-                      onChange={(e) => {
-                        setClientIdDraft(e.target.value);
-                        saveCustomGoogleClientId(e.target.value);
-                      }}
-                      placeholder="xxxx.apps.googleusercontent.com"
-                      className="w-full px-2.5 py-1.5 bg-zinc-950 border border-zinc-700 rounded-lg text-[10px] font-mono text-white focus:outline-none focus:border-indigo-500"
-                    />
                   </div>
                 )}
               </div>

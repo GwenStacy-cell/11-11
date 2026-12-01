@@ -1,12 +1,11 @@
 import React, { useState, useRef } from 'react';
-import { Sparkles, Camera, ArrowRight, Mail, Loader2, CheckCircle2, KeyRound } from 'lucide-react';
+import { Sparkles, Camera, ArrowRight, Mail, Loader2, CheckCircle2 } from 'lucide-react';
 import { UserProfile } from '../types';
 import { audioEngine } from '../utils/audioEffects';
 import { compressImageFile } from '../utils/imageUtils';
 import {
   signInWithGooglePopup,
   getGoogleClientId,
-  saveCustomGoogleClientId,
   GoogleUserAccount,
 } from '../utils/googleAuth';
 
@@ -40,8 +39,6 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [noteStatus, setNoteStatus] = useState('11:11 make a wish');
   const [linkedGmail, setLinkedGmail] = useState<GoogleUserAccount | null>(null);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
-  const [showClientIdInput, setShowClientIdInput] = useState(false);
-  const [customClientId, setCustomClientId] = useState(() => getGoogleClientId());
   const [errorMsg, setErrorMsg] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -68,15 +65,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   const handleGoogleSignIn = async () => {
     setErrorMsg('');
-    const activeClientId = customClientId.trim() || getGoogleClientId();
+    const activeClientId = getGoogleClientId();
     if (!activeClientId) {
-      setShowClientIdInput(true);
-      setErrorMsg('Add VITE_GOOGLE_CLIENT_ID in Vercel env vars (or paste your Google OAuth Client ID below) to enable Gmail login.');
+      setErrorMsg('Google sign-in is not configured on this server.');
       return;
-    }
-
-    if (customClientId.trim()) {
-      saveCustomGoogleClientId(customClientId.trim());
     }
 
     setIsGoogleLoading(true);
@@ -102,12 +94,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       }
       audioEngine.playPokeSound();
     } catch (err: any) {
-      if (err?.message === 'GOOGLE_CLIENT_ID_MISSING') {
-        setShowClientIdInput(true);
-        setErrorMsg('Google OAuth Client ID not configured yet. Add VITE_GOOGLE_CLIENT_ID in Vercel or paste below.');
-      } else {
-        setErrorMsg(err?.message || 'Google sign-in could not complete.');
-      }
+      setErrorMsg(err?.message || 'Google sign-in could not complete.');
     } finally {
       setIsGoogleLoading(false);
     }
@@ -209,25 +196,6 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   </>
                 )}
               </button>
-
-              {showClientIdInput && (
-                <div className="p-3 bg-zinc-950/90 border border-zinc-800 rounded-2xl space-y-2 animate-in fade-in">
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-300">
-                    <KeyRound className="w-3.5 h-3.5" />
-                    <span>Google OAuth Client ID (Optional / Admin)</span>
-                  </div>
-                  <input
-                    type="text"
-                    value={customClientId}
-                    onChange={(e) => setCustomClientId(e.target.value)}
-                    placeholder="xxxx.apps.googleusercontent.com"
-                    className="w-full px-3 py-1.5 bg-zinc-900 border border-zinc-700 rounded-xl text-[11px] font-mono text-white focus:outline-none focus:border-indigo-500"
-                  />
-                  <p className="text-[10px] text-zinc-500 leading-snug">
-                    For production Vercel deployments, set <code className="text-zinc-300">VITE_GOOGLE_CLIENT_ID</code> in Vercel Environment Variables.
-                  </p>
-                </div>
-              )}
             </div>
           )}
 
