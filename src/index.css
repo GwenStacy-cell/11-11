@@ -8,6 +8,7 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {
@@ -19,14 +20,22 @@
   }
 }
 
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
 @keyframes radio-pulse {
   0%, 100% { transform: scale(1); opacity: 0.8; }
   50% { transform: scale(1.08); opacity: 1; }
 }
 
 @keyframes signal-wave {
-  0% { transform: scale(0.9); opacity: 0.9; }
-  100% { transform: scale(1.6); opacity: 0; }
+  0% { transform: scale(0.92); opacity: 0.85; }
+  100% { transform: scale(1.42); opacity: 0; }
 }
 
 @keyframes shake-screen {
@@ -55,12 +64,17 @@
   50% { opacity: 1; transform: scaleY(0.95); }
 }
 
+@keyframes wave-bar-anim {
+  0%, 100% { transform: scaleY(0.28); opacity: 0.55; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+
 .animate-radio-pulse {
   animation: radio-pulse 1.4s ease-in-out infinite;
 }
 
 .animate-signal-wave {
-  animation: signal-wave 1.6s cubic-bezier(0, 0.2, 0.8, 1) infinite;
+  animation: signal-wave 1.8s cubic-bezier(0, 0.2, 0.8, 1) infinite;
 }
 
 .animate-shake {
@@ -79,3 +93,6 @@
   animation: signal-idle-pulse 2.2s ease-in-out infinite;
 }
 
+.animate-wave-bar {
+  animation: wave-bar-anim 0.65s ease-in-out infinite;
+}

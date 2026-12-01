@@ -366,7 +366,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div className="text-xs font-bold text-white flex items-center gap-1.5">
                     <span>Lock-Screen Standby Mode</span>
                     {isStandbyActive && (
-                      <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                      <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                         LIVE
                       </span>
                     )}
@@ -433,7 +433,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div>
                   <div className="text-xs font-bold text-white flex items-center gap-1.5">
                     <span>Download & Install App</span>
-                    <span className="text-[9px] bg-indigo-500/20 text-indigo-300 font-bold px-1.5 py-0.2 rounded-full border border-indigo-500/30">
+                    <span className="text-[9px] bg-indigo-500/20 text-indigo-300 font-bold px-1.5 py-0.5 rounded-full border border-indigo-500/30">
                       PWA
                     </span>
                   </div>

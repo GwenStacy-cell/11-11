@@ -1,5 +1,4 @@
 import React from 'react';
-import { Radio } from 'lucide-react';
 
 interface DynamicSignalIndicatorProps {
   isTransmitting: boolean;
@@ -14,39 +13,44 @@ export const DynamicSignalIndicator: React.FC<DynamicSignalIndicatorProps> = ({
 }) => {
   const activeTx = isTransmitting || isLockedOnAir;
   const activeRx = isReceiving;
+  const dualLive = activeTx && activeRx;
 
-  // Bar heights in pixels: 4 stepped tiers
-  const barHeights = ['h-1.5', 'h-2.5', 'h-3.5', 'h-4'];
+  const barHeights = ['h-1.5', 'h-2.5', 'h-3', 'h-3.5'];
 
   return (
     <div
-      className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-zinc-900/90 border border-zinc-800 text-[10px] font-mono select-none"
+      className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-zinc-900/90 border border-zinc-800 text-[10px] font-mono select-none"
       title={
-        activeTx
-          ? 'Transmitting RF Carrier (High Power)'
+        dualLive
+          ? 'Dual Full-Duplex Active'
+          : activeTx
+          ? 'Transmitting Live Audio'
           : activeRx
-          ? 'Receiving RF Modulation from Friend'
-          : 'RF Signal Strong (Standby)'
+          ? 'Receiving Live Audio'
+          : 'Walkie Channel Ready'
       }
     >
       {/* 4 Tiered Dynamic Signal Bars */}
-      <div className="flex items-end gap-[2px] h-4">
+      <div className="flex items-end gap-[2px] h-3.5">
         {barHeights.map((heightClass, index) => {
           let animClass = 'animate-signal-idle';
-          let bgClass = 'bg-emerald-400 shadow-sm shadow-emerald-500/50';
+          let bgClass = 'bg-emerald-400';
 
-          if (activeTx) {
+          if (dualLive) {
             animClass = 'animate-signal-tx';
-            bgClass = 'bg-rose-500 shadow-sm shadow-rose-500/80';
+            bgClass = 'bg-emerald-400';
+          } else if (activeTx) {
+            animClass = 'animate-signal-tx';
+            bgClass = 'bg-rose-400';
           } else if (activeRx) {
             animClass = 'animate-signal-rx';
-            bgClass = 'bg-amber-400 shadow-sm shadow-amber-500/80';
+            bgClass = 'bg-indigo-400';
           }
 
           return (
             <div
               key={index}
-              className={`w-[3px] rounded-full origin-bottom transition-all duration-150 ${heightClass} ${bgClass} ${animClass}`}
+              className={`w-[2.5px] rounded-full origin-bottom transition-colors duration-150 ${heightClass} ${bgClass} ${animClass}`}
               style={{
                 animationDelay: activeTx
                   ? `${index * 75}ms`
@@ -62,14 +66,16 @@ export const DynamicSignalIndicator: React.FC<DynamicSignalIndicatorProps> = ({
       {/* Dynamic Status Text */}
       <span
         className={`font-bold tracking-tight text-[9px] tabular-nums transition-colors ${
-          activeTx
+          dualLive
+            ? 'text-emerald-400 font-extrabold animate-pulse'
+            : activeTx
             ? 'text-rose-400 font-extrabold animate-pulse'
             : activeRx
-            ? 'text-amber-400 font-extrabold'
-            : 'text-emerald-400'
+            ? 'text-indigo-400 font-extrabold'
+            : 'text-emerald-400/90'
         }`}
       >
-        {activeTx ? 'TX' : activeRx ? 'RX' : 'RF'}
+        {dualLive ? 'DUAL' : activeTx ? 'TX' : activeRx ? 'RX' : 'LIVE'}
       </span>
     </div>
   );

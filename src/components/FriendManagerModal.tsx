@@ -576,7 +576,7 @@ export const FriendManagerModal: React.FC<FriendManagerModalProps> = ({
                               </span>
                             )}
                             {blockedPins.includes(f.pin) && (
-                              <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-rose-500/20 text-rose-400 border border-rose-500/30">
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-400 border border-rose-500/30">
                                 Blocked
                               </span>
                             )}

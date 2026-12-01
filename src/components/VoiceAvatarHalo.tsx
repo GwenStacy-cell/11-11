@@ -1,9 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { Mic, Volume2 } from 'lucide-react';
-import { Friend, AppTheme } from '../types';
+import React from 'react';
+import { AppTheme } from '../types';
 
 interface VoiceAvatarHaloProps {
-  friend?: Friend | null;
   isTransmitting: boolean;
   isReceiving: boolean;
   isLockedOnAir: boolean;
@@ -16,63 +14,41 @@ export const VoiceAvatarHalo: React.FC<VoiceAvatarHaloProps> = ({
   isReceiving,
   isLockedOnAir,
   theme,
-  volume = 0.85,
 }) => {
   const isActive = isTransmitting || isReceiving || isLockedOnAir;
-  
-  // Real-time audio frequency volume level simulation
-  const [liveVolumeLevel, setLiveVolumeLevel] = useState<number>(0.5);
-
-  useEffect(() => {
-    if (!isActive) return;
-
-    const interval = setInterval(() => {
-      const baseLevel = 0.35 + Math.random() * 0.65;
-      const scaledLevel = baseLevel * Math.max(0.3, volume);
-      setLiveVolumeLevel(scaledLevel);
-    }, 60);
-
-    return () => clearInterval(interval);
-  }, [isActive, volume]);
-
   if (!isActive) return null;
 
-  const accentColor = isTransmitting ? theme.primary : '#f59e0b';
+  const isDual = (isTransmitting || isLockedOnAir) && isReceiving;
+  const accentColor = isDual
+    ? '#34d399'
+    : isTransmitting || isLockedOnAir
+    ? theme.primary
+    : '#818cf8';
 
   return (
     <div className="absolute inset-0 pointer-events-none z-0 flex items-center justify-center animate-in fade-in duration-200">
       <div className="relative flex items-center justify-center">
-        
-        {/* Simple Soundwave Wave 3 (Outer) */}
+        {/* Expanding Acoustic Wave Rings sized neatly around the 144px / 160px PTT Orb */}
         <div
-          className="absolute w-[156px] h-[156px] rounded-full border transition-all duration-100 ease-out"
+          className="absolute w-[166px] h-[166px] sm:w-[182px] sm:h-[182px] rounded-full border-2 animate-signal-wave"
           style={{
             borderColor: accentColor,
-            transform: `scale(${1 + liveVolumeLevel * 0.22})`,
-            opacity: 0.25 + liveVolumeLevel * 0.25,
-            boxShadow: `0 0 ${12 + liveVolumeLevel * 18}px ${accentColor}55`,
+            boxShadow: `0 0 18px ${accentColor}55`,
           }}
         />
-
-        {/* Simple Soundwave Wave 2 (Middle) */}
         <div
-          className="absolute w-[138px] h-[138px] rounded-full border-2 transition-all duration-100 ease-out"
+          className="absolute w-[166px] h-[166px] sm:w-[182px] sm:h-[182px] rounded-full border animate-signal-wave"
           style={{
             borderColor: accentColor,
-            transform: `scale(${1 + liveVolumeLevel * 0.14})`,
-            opacity: 0.45 + liveVolumeLevel * 0.3,
-            boxShadow: `0 0 ${10 + liveVolumeLevel * 14}px ${accentColor}88`,
+            animationDelay: '0.6s',
+            boxShadow: `0 0 14px ${accentColor}33`,
           }}
         />
-
-        {/* Simple Soundwave Wave 1 (Inner tight ring around button) */}
         <div
-          className="absolute w-[120px] h-[120px] rounded-full border-2 transition-all duration-100 ease-out"
+          className="absolute w-[160px] h-[160px] sm:w-[176px] sm:h-[176px] rounded-full border transition-all duration-300"
           style={{
-            borderColor: accentColor,
-            transform: `scale(${1 + liveVolumeLevel * 0.06})`,
-            opacity: 0.8 + liveVolumeLevel * 0.2,
-            boxShadow: `0 0 ${12 + liveVolumeLevel * 20}px ${accentColor}`,
+            borderColor: `${accentColor}66`,
+            boxShadow: `0 0 28px ${accentColor}40`,
           }}
         />
       </div>

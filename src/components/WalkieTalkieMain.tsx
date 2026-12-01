@@ -234,22 +234,24 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
       </div>
 
       {/* Main Container */}
-      <div className="relative z-10 w-full h-full flex flex-col justify-between p-4 max-w-md mx-auto">
+      <div className="relative z-10 w-full h-full flex flex-col justify-between px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] max-w-md mx-auto">
         
         {/* Top Header & Profile Section */}
         <div className="flex flex-col gap-3">
           
           {/* Top Bar: Minimal & Eye-Friendly */}
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center font-black text-xs text-white shadow-md">
-                11:11
-              </div>
+              <img
+                src="/icon.svg"
+                alt="11:11"
+                className="w-8 h-8 rounded-xl shadow-md object-cover border border-indigo-500/30"
+              />
 
               {/* PIN Code Button (Opens QR & Share Modal) */}
               <button
                 onClick={() => onOpenQrCode?.(undefined, 'my-code')}
-                className="px-2.5 py-1 bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-800 text-indigo-400 hover:text-indigo-300 rounded-xl text-xs font-mono font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
+                className="px-2.5 py-1 bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-800 text-indigo-300 hover:text-indigo-200 rounded-xl text-xs font-mono font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
                 title={isCloudOnline ? 'Live Network Connected · View PIN & Share link' : 'Connecting to network...'}
               >
                 <span
@@ -264,13 +266,11 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
 
             {/* Quick Actions Right */}
             <div className="flex items-center gap-1.5">
-              <div className="hidden xs:flex mr-1">
-                <DynamicSignalIndicator
-                  isTransmitting={isTransmitting}
-                  isReceiving={isReceiving}
-                  isLockedOnAir={isLockedOnAir}
-                />
-              </div>
+              <DynamicSignalIndicator
+                isTransmitting={isTransmitting}
+                isReceiving={isReceiving}
+                isLockedOnAir={isLockedOnAir}
+              />
 
               {/* Silent / DND Toggle */}
               <button
@@ -308,7 +308,7 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
           {/* User Profile Card (Clean Discord/Instagram Style) */}
           <div
             className={`transition-opacity duration-300 ${
-              isHolding ? 'opacity-0 pointer-events-none' : 'opacity-100'
+              isHolding ? 'opacity-20 pointer-events-none' : 'opacity-100'
             }`}
           >
             <div
@@ -339,7 +339,7 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
                     src={userProfile.avatar}
                     alt={userProfile.name}
                     referrerPolicy="no-referrer"
-                    className="w-16 h-16 sm:w-18 sm:h-18 rounded-full object-cover border-4 border-zinc-950 shadow-xl transition-transform group-hover:scale-105"
+                    className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-full object-cover border-4 border-zinc-950 shadow-xl transition-transform group-hover:scale-105 bg-zinc-900"
                     style={{ outline: `2.5px solid ${userProfile.accentColor || '#818cf8'}` }}
                   />
                   <span className="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full bg-emerald-500 border-2 border-zinc-950 shadow" />
@@ -385,7 +385,7 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
           {/* Friend Circles Section (Clean, Non-Duplicated) */}
           <div
             className={`transition-opacity duration-300 ${
-              isHolding ? 'opacity-0 pointer-events-none' : 'opacity-100'
+              isHolding ? 'opacity-20 pointer-events-none' : 'opacity-100'
             }`}
           >
             <div className="flex items-center justify-between mb-1.5 px-0.5">
@@ -491,151 +491,160 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
             )}
           </div>
 
-          {/* Active Target Friend Bar (Shown only when a friend is active) */}
+          {/* Active Target Friend Card (Clean 2-row responsive layout so names never get squished) */}
           <div
             className={`transition-opacity duration-300 ${
-              isHolding ? 'opacity-0 pointer-events-none' : 'opacity-100'
+              isHolding ? 'opacity-20 pointer-events-none' : 'opacity-100'
             }`}
           >
             {activeFriend && (
-              <div className="p-3 bg-zinc-900/80 border border-zinc-800/80 rounded-2xl flex items-center justify-between shadow-sm">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="relative shrink-0">
-                    <img
-                      src={activeFriend.avatar}
-                      alt={activeFriend.name}
-                      referrerPolicy="no-referrer"
-                      className="w-10 h-10 rounded-full object-cover border-2"
-                      style={{ borderColor: activeFriend.accentColor || '#818cf8' }}
-                    />
-                    {isReceiving && (
-                      <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-rose-500 animate-ping" />
-                    )}
-                  </div>
-
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-xs font-bold text-white truncate">{activeFriend.name}</span>
-                      {activeFriend.age && (
-                        <span className="text-[10px] text-zinc-400">({activeFriend.age})</span>
+              <div className="p-3 bg-zinc-900/85 border border-zinc-800/90 rounded-2xl shadow-sm space-y-2.5">
+                {/* Row 1: Identity + Primary Poke CTA */}
+                <div className="flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="relative shrink-0">
+                      <img
+                        src={activeFriend.avatar}
+                        alt={activeFriend.name}
+                        referrerPolicy="no-referrer"
+                        className="w-10 h-10 rounded-full object-cover border-2 bg-zinc-950"
+                        style={{ borderColor: activeFriend.accentColor || '#818cf8' }}
+                      />
+                      {isReceiving && incomingSender && (
+                        <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-rose-500 animate-ping" />
                       )}
-                      <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-400 shrink-0">
-                        #{activeFriend.pin}
-                      </span>
+                      <span
+                        className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-zinc-900 ${
+                          activeFriend.onlineStatus === 'online' ? 'bg-emerald-500' : 'bg-zinc-500'
+                        }`}
+                      />
                     </div>
-                    <div className="text-[10px] text-zinc-400 truncate max-w-[170px] mt-0.5">
-                      {activeFriend.statusText}
+
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs font-bold text-white truncate">{activeFriend.name}</span>
+                        {activeFriend.age && (
+                          <span className="text-[10px] text-zinc-400">({activeFriend.age})</span>
+                        )}
+                        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-indigo-300 border border-zinc-700/60 shrink-0">
+                          #{activeFriend.pin}
+                        </span>
+                        {activeFriend.isPending && (
+                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                            Pending
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-zinc-400 truncate mt-0.5">
+                        {activeFriend.statusText}
+                      </div>
                     </div>
                   </div>
-                </div>
-
-                {/* Quick Friend Actions */}
-                <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                  {/* Refresh / Reconnect Friend */}
-                  {onRefreshFriend && (
-                    <button
-                      onClick={() => {
-                        onRefreshFriend(activeFriend.pin);
-                      }}
-                      className="p-2 bg-zinc-800/80 hover:bg-zinc-700 border border-zinc-700/80 rounded-xl text-zinc-300 hover:text-indigo-400 text-xs font-medium flex items-center gap-1 transition-all active:scale-95 shadow-sm cursor-pointer"
-                      title={`Refresh connection with ${activeFriend.name}`}
-                    >
-                      <RotateCw className="w-3.5 h-3.5 text-indigo-400" />
-                    </button>
-                  )}
-
-                  {onOpenQrCode && (
-                    <button
-                      onClick={() => onOpenQrCode({ name: activeFriend.name, pin: activeFriend.pin })}
-                      className="p-2 bg-zinc-800/80 hover:bg-zinc-700 border border-zinc-700/80 rounded-xl text-zinc-300 hover:text-indigo-400 text-xs font-medium flex items-center gap-1 transition-all active:scale-95 shadow-sm cursor-pointer"
-                      title={`Show ${activeFriend.name}'s QR Code`}
-                    >
-                      <QrCode className="w-3.5 h-3.5 text-indigo-400" />
-                    </button>
-                  )}
 
                   <button
                     onClick={onSendPoke}
-                    className="px-2.5 py-2 bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 rounded-xl text-indigo-300 text-xs font-bold flex items-center gap-1 transition-all active:scale-95 shadow-sm cursor-pointer"
-                    title="Poke friend with vibration alert"
+                    className="px-3 py-1.5 bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 rounded-xl text-indigo-200 text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 shadow-sm shrink-0 cursor-pointer"
+                    title="Send nudge vibration poke"
                   >
-                    <Hand className="w-3.5 h-3.5" />
+                    <Hand className="w-3.5 h-3.5 text-indigo-300" />
                     <span>Poke</span>
                   </button>
+                </div>
 
-                  {/* Rename Friend Button */}
-                  {onRenameFriend && (
+                {/* Row 2: Clean Compact Action Strip */}
+                <div className="pt-2 border-t border-zinc-800/80 flex items-center justify-between gap-1.5">
+                  <div className="text-[10px] text-zinc-500 font-medium truncate">
+                    {activeFriend.onlineStatus === 'online' ? 'Online now' : activeFriend.lastActive || 'Offline'}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {onRefreshFriend && (
+                      <button
+                        onClick={() => onRefreshFriend(activeFriend.pin)}
+                        className="p-1.5 bg-zinc-800/80 hover:bg-zinc-700 border border-zinc-700/70 rounded-lg text-zinc-300 hover:text-indigo-300 transition-all active:scale-95 cursor-pointer"
+                        title={`Refresh connection with ${activeFriend.name}`}
+                      >
+                        <RotateCw className="w-3.5 h-3.5 text-indigo-400" />
+                      </button>
+                    )}
+
+                    {onOpenQrCode && (
+                      <button
+                        onClick={() => onOpenQrCode({ name: activeFriend.name, pin: activeFriend.pin }, 'my-code')}
+                        className="p-1.5 bg-zinc-800/80 hover:bg-zinc-700 border border-zinc-700/70 rounded-lg text-zinc-300 hover:text-indigo-300 transition-all active:scale-95 cursor-pointer"
+                        title={`Show ${activeFriend.name}'s QR Code`}
+                      >
+                        <QrCode className="w-3.5 h-3.5 text-indigo-400" />
+                      </button>
+                    )}
+
+                    {onRenameFriend && (
+                      <button
+                        onClick={() => {
+                          const newName = window.prompt(
+                            `Rename ${activeFriend.realName || activeFriend.name}:`,
+                            activeFriend.name
+                          );
+                          if (newName !== null && newName.trim()) {
+                            onRenameFriend(activeFriend.id, newName.trim());
+                            audioEngine.playPokeSound();
+                          }
+                        }}
+                        className="p-1.5 bg-zinc-800/80 hover:bg-zinc-700 border border-zinc-700/70 rounded-lg text-zinc-300 hover:text-indigo-300 transition-all cursor-pointer"
+                        title="Set custom nickname"
+                      >
+                        <Edit2 className="w-3.5 h-3.5 text-indigo-400" />
+                      </button>
+                    )}
+
                     <button
                       onClick={() => {
-                        const newName = window.prompt(
-                          `Rename ${activeFriend.realName || activeFriend.name}:`,
-                          activeFriend.name
-                        );
-                        if (newName !== null && newName.trim()) {
-                          onRenameFriend(activeFriend.id, newName.trim());
-                          audioEngine.playPokeSound();
+                        if (blockedPins.includes(activeFriend.pin)) {
+                          onUnblockFriend?.(activeFriend.pin);
+                        } else {
+                          onBlockFriend?.(activeFriend.pin);
                         }
+                        audioEngine.playPokeSound();
                       }}
-                      className="p-2 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 rounded-xl text-zinc-300 hover:text-indigo-400 text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer"
-                      title="Set custom nickname"
+                      className={`p-1.5 border rounded-lg transition-all active:scale-95 cursor-pointer ${
+                        blockedPins.includes(activeFriend.pin)
+                          ? 'bg-rose-500/20 text-rose-400 border-rose-500/50'
+                          : 'bg-zinc-800/80 hover:bg-zinc-700 border-zinc-700/70 text-zinc-400 hover:text-rose-400'
+                      }`}
+                      title={blockedPins.includes(activeFriend.pin) ? 'Unblock friend' : 'Block friend'}
                     >
-                      <Edit2 className="w-3.5 h-3.5 text-indigo-400" />
+                      <Ban className="w-3.5 h-3.5" />
                     </button>
-                  )}
 
-                  {/* Remove Friend Button */}
-                  {onDeleteFriend && (
-                    <button
-                      onClick={() => {
-                        const confirmRemove = window.confirm(
-                          `Remove ${activeFriend.name} (#${activeFriend.pin}) from your friend circle? You can re-add them anytime.`
-                        );
-                        if (confirmRemove) {
-                          onDeleteFriend(activeFriend.id);
-                        }
-                      }}
-                      className="p-2 bg-zinc-800/80 hover:bg-rose-950/60 border border-zinc-700/80 hover:border-rose-500/40 rounded-xl text-zinc-400 hover:text-rose-400 text-xs font-medium flex items-center gap-1 transition-all active:scale-95 shadow-sm cursor-pointer"
-                      title={`Remove ${activeFriend.name} from circle`}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-
-                  {/* Block / Unblock Friend Button */}
-                  <button
-                    onClick={() => {
-                      if (blockedPins.includes(activeFriend.pin)) {
-                        onUnblockFriend?.(activeFriend.pin);
-                      } else {
-                        onBlockFriend?.(activeFriend.pin);
-                      }
-                      audioEngine.playPokeSound();
-                    }}
-                    className={`p-2 border rounded-xl text-xs font-medium flex items-center gap-1 transition-all active:scale-95 shadow-sm cursor-pointer ${
-                      blockedPins.includes(activeFriend.pin)
-                        ? 'bg-rose-500/20 text-rose-400 border-rose-500/50'
-                        : 'bg-zinc-800/80 hover:bg-zinc-700 border-zinc-700/80 text-zinc-400 hover:text-rose-400'
-                    }`}
-                    title={blockedPins.includes(activeFriend.pin) ? 'Unblock friend' : 'Block friend'}
-                  >
-                    <Ban className="w-3.5 h-3.5" />
-                  </button>
+                    {onDeleteFriend && (
+                      <button
+                        onClick={() => {
+                          const confirmRemove = window.confirm(
+                            `Remove ${activeFriend.name} (#${activeFriend.pin}) from your friend circle? You can re-add them anytime.`
+                          );
+                          if (confirmRemove) {
+                            onDeleteFriend(activeFriend.id);
+                          }
+                        }}
+                        className="p-1.5 bg-zinc-800/80 hover:bg-rose-950/60 border border-zinc-700/70 hover:border-rose-500/40 rounded-lg text-zinc-400 hover:text-rose-400 transition-all active:scale-95 cursor-pointer"
+                        title={`Remove ${activeFriend.name} from circle`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
           </div>
         </div>
 
-        {/* Central Talk Area: Waveform + Center PTT (Clean, Centered, No Volume Slider) */}
-        <div className="my-auto py-4 flex flex-col items-center justify-center gap-4 w-full">
+        {/* Central Talk Area: Waveform + Center PTT */}
+        <div className="my-auto py-3 flex flex-col items-center justify-center gap-4 w-full">
           
-          {/* Live Waveform Status Banner */}
-          <div
-            className={`w-full max-w-sm h-11 bg-zinc-900/60 rounded-2xl border border-zinc-800/80 flex flex-col items-center justify-center relative overflow-hidden transition-opacity duration-300 ${
-              isHolding ? 'opacity-0 pointer-events-none' : 'opacity-100'
-            }`}
-          >
-            <div className="text-[10px] font-mono font-bold tracking-wider mb-0.5">
+          {/* Live Waveform Status Banner (Remains visible while holding PTT!) */}
+          <div className="w-full max-w-sm py-2 px-3 bg-zinc-900/75 rounded-2xl border border-zinc-800/90 flex flex-col items-center justify-center gap-1 relative overflow-hidden backdrop-blur-md">
+            <div className="text-[10px] font-mono font-bold tracking-wider">
               {isTransmitting && isReceiving ? (
                 <span className="text-emerald-400 animate-pulse flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
@@ -667,10 +676,16 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
               )}
             </div>
 
-            <div className="w-full px-4 h-3 flex items-center justify-center">
+            <div className="w-full h-5 flex items-center justify-center">
               <LiveWaveform
                 isActive={isTransmitting || isReceiving || isLockedOnAir}
-                color={isTransmitting || isLockedOnAir ? '#f43f5e' : '#818cf8'}
+                color={
+                  isTransmitting && isReceiving
+                    ? '#34d399'
+                    : isTransmitting || isLockedOnAir
+                    ? activeTheme.primary
+                    : '#818cf8'
+                }
               />
             </div>
           </div>
@@ -735,10 +750,10 @@ export const WalkieTalkieMain: React.FC<WalkieTalkieMainProps> = ({
                 }}
                 className={`relative z-10 w-36 h-36 sm:w-40 sm:h-40 rounded-full flex flex-col items-center justify-center transition-all duration-150 select-none touch-none shadow-2xl focus:outline-none cursor-pointer ${
                   isTransmitting || isLockedOnAir
-                    ? 'text-white scale-95 ring-4 ring-rose-500/50 bg-gradient-to-b from-rose-600 to-rose-800'
+                    ? 'text-white scale-95 ring-4 ring-indigo-500/40 bg-gradient-to-b from-indigo-600 to-indigo-800'
                     : isReceiving
-                    ? 'bg-zinc-850 text-indigo-300 ring-4 ring-indigo-500/50'
-                    : 'bg-gradient-to-b from-zinc-800 to-zinc-900 text-zinc-100 hover:from-zinc-750 hover:to-zinc-850 border-2 border-zinc-700/80 shadow-black'
+                    ? 'bg-zinc-900 text-indigo-300 ring-4 ring-indigo-500/50 border-2 border-indigo-400/50'
+                    : 'bg-gradient-to-b from-zinc-800 to-zinc-900 text-zinc-100 hover:from-zinc-700 hover:to-zinc-900 border-2 border-zinc-700/80 shadow-black'
                 }`}
                 style={{
                   background: (isTransmitting || isLockedOnAir) ? activeTheme.pttGradient : undefined,

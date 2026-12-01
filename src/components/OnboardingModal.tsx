@@ -165,7 +165,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 type="button"
                 onClick={handleGoogleSignIn}
                 disabled={isGoogleLoading}
-                className="w-full py-2.5 px-4 bg-white hover:bg-zinc-100 text-zinc-900 font-bold rounded-2xl text-xs flex items-center justify-center gap-2.5 shadow-md transition-all active:scale-98 cursor-pointer disabled:opacity-60"
+                className="w-full py-2.5 px-4 bg-white hover:bg-zinc-100 text-zinc-900 font-bold rounded-2xl text-xs flex items-center justify-center gap-2.5 shadow-md transition-all active:scale-95 cursor-pointer disabled:opacity-60"
               >
                 {isGoogleLoading ? (
                   <>
@@ -326,7 +326,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           {/* Submit Button */}
           <button
             type="submit"
-            className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-2xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-indigo-950/40 transition-all active:scale-98 cursor-pointer mt-2"
+            className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-2xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-indigo-950/40 transition-all active:scale-95 cursor-pointer mt-2"
           >
             <span>Start Talking on 11:11</span>
             <ArrowRight className="w-4 h-4" />

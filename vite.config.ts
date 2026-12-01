@@ -18,7 +18,7 @@ export default defineConfig(() => {
           skipWaiting: true,
           importScripts: ['/sw-walkie.js'],
         },
-        includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg', 'pwa-192x192.png', 'pwa-512x512.png'],
+        includeAssets: ['apple-touch-icon.png', 'icon.svg', 'pwa-192x192.png', 'pwa-512x512.png'],
         manifest: {
           id: '/',
           name: '11:11 Live Walkie-Talkie',

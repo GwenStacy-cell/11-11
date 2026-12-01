@@ -393,18 +393,25 @@ export const QRCodeModal: React.FC<QRCodeModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 animate-in fade-in duration-150 select-none">
-      <div className="relative w-full max-w-sm bg-zinc-900 border border-zinc-800 text-zinc-100 rounded-3xl p-6 shadow-2xl overflow-hidden flex flex-col items-center">
+      <div className="relative w-full max-w-sm bg-zinc-900 border border-zinc-800 text-zinc-100 rounded-3xl p-5 shadow-2xl overflow-y-auto max-h-[90vh] flex flex-col items-center">
         
-        {/* Close Button */}
-        <button
-          onClick={onClose}
-          className="absolute top-4 right-4 w-8 h-8 rounded-full bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center text-zinc-400 hover:text-white transition-colors z-10 cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        {/* Clean Header Row (Zero overlap with tab switcher) */}
+        <div className="w-full flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <img src="/icon.svg" alt="11:11" className="w-6 h-6 rounded-lg border border-indigo-500/30" />
+            <span className="text-xs font-bold text-white">Walkie QR & Scanner</span>
+          </div>
+          <button
+            onClick={onClose}
+            className="w-8 h-8 rounded-full bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center text-zinc-400 hover:text-white transition-colors cursor-pointer"
+            title="Close"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
 
         {/* Tab Switcher */}
-        <div className="w-full flex items-center p-1 bg-zinc-950 rounded-2xl border border-zinc-800 mb-5">
+        <div className="w-full flex items-center p-1 bg-zinc-950 rounded-2xl border border-zinc-800 mb-4">
           <button
             onClick={() => setActiveTab('my-code')}
             className={`flex-1 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
@@ -459,9 +466,11 @@ export const QRCodeModal: React.FC<QRCodeModalProps> = ({
               )}
 
               {/* 11:11 Logo in center of QR */}
-              <div className="absolute w-10 h-10 rounded-xl bg-zinc-950 border-2 border-indigo-400 flex items-center justify-center font-black text-xs text-indigo-400 shadow-md">
-                11:11
-              </div>
+              <img
+                src="/icon.svg"
+                alt="11:11"
+                className="absolute w-10 h-10 rounded-xl border-2 border-indigo-400 shadow-md"
+              />
             </div>
 
             {/* PIN Code Display & Copy */}
